@@ -1,6 +1,7 @@
 package com.example.MyProject.REVIEW.service.impl;
 
 import com.example.MyProject.AUTH.entity.Account;
+import com.example.MyProject.AUTH.service.WebNotificationService;
 import com.example.MyProject.ORDER.entity.OrderItem;
 import com.example.MyProject.ORDER.entity.Orders;
 import com.example.MyProject.ORDER.service.OrdersService;
@@ -13,7 +14,7 @@ import com.example.MyProject.REVIEW.repository.WarrantyClaimRepository;
 import com.example.MyProject.REVIEW.service.WarrantyService;
 import com.example.MyProject.common.PhoneValidator;
 import com.example.MyProject.common.exception.BusinessException;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -33,11 +34,26 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Service
-@RequiredArgsConstructor
 public class WarrantyServiceImpl implements WarrantyService {
 
     private final WarrantyClaimRepository warrantyClaimRepository;
     private final OrdersService ordersService;
+    private final WebNotificationService webNotificationService;
+
+    @Autowired
+    public WarrantyServiceImpl(
+            WarrantyClaimRepository warrantyClaimRepository,
+            OrdersService ordersService,
+            WebNotificationService webNotificationService
+    ) {
+        this.warrantyClaimRepository = warrantyClaimRepository;
+        this.ordersService = ordersService;
+        this.webNotificationService = webNotificationService;
+    }
+
+    public WarrantyServiceImpl(WarrantyClaimRepository warrantyClaimRepository, OrdersService ordersService) {
+        this(warrantyClaimRepository, ordersService, null);
+    }
 
     private static final int DEFAULT_WARRANTY_MONTHS = 24;
 
@@ -178,7 +194,23 @@ public class WarrantyServiceImpl implements WarrantyService {
                 .warrantyExpireDate(expireDate)
                 .build();
 
-        return toResponse(warrantyClaimRepository.save(claim));
+        WarrantyClaim saved = warrantyClaimRepository.save(claim);
+        if (webNotificationService != null) {
+            webNotificationService.notifyAccount(
+                    account.getId(),
+                    "WARRANTY",
+                    "Đã tiếp nhận yêu cầu bảo hành " + serialCode,
+                    "Yêu cầu bảo hành thiết bị " + product.getNameProduct() + " đã được gửi tới kỹ thuật viên.",
+                    "warranty.html"
+            );
+            webNotificationService.notifyAdmins(
+                    "WARRANTY",
+                    "Yêu cầu bảo hành mới #" + saved.getId(),
+                    "Serial " + serialCode + " (" + product.getNameProduct() + ") vừa gửi yêu cầu kiểm tra bảo hành.",
+                    "admin-warranty.html"
+            );
+        }
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -212,7 +244,18 @@ public class WarrantyServiceImpl implements WarrantyService {
             claim.setAdminNote(adminNote.trim());
         }
 
-        return toResponse(warrantyClaimRepository.save(claim));
+        WarrantyClaim saved = warrantyClaimRepository.save(claim);
+        if (webNotificationService != null && saved.getAccount() != null) {
+            webNotificationService.notifyAccount(
+                    saved.getAccount().getId(),
+                    "WARRANTY",
+                    "Cập nhật bảo hành " + saved.getSerialCode(),
+                    "Phiếu bảo hành #" + saved.getId() + " đã chuyển sang trạng thái " + upperStatus
+                            + (saved.getAdminNote() != null && !saved.getAdminNote().isBlank() ? ": " + saved.getAdminNote() : "."),
+                    "warranty.html"
+            );
+        }
+        return toResponse(saved);
     }
 
     @Override

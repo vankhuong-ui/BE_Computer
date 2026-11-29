@@ -14,4 +14,5 @@ public interface AccountRepository extends JpaRepository<Account,Long> {
         boolean existsBygmail(String gmail);
         Optional<Account> findBygmail(String gmail);
         Optional<Account> findByGoogleid(String googleId);
+        List<Account> findByRoleContainingIgnoreCase(String role);
 }

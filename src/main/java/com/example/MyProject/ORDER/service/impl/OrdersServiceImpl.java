@@ -3,6 +3,7 @@ package com.example.MyProject.ORDER.service.impl;
 import com.example.MyProject.AUTH.entity.Account;
 import com.example.MyProject.AUTH.entity.Useraddresses;
 import com.example.MyProject.AUTH.service.UseraddressService;
+import com.example.MyProject.AUTH.service.WebNotificationService;
 import com.example.MyProject.ORDER.dto.orderItem.OrderItemRequest;
 import com.example.MyProject.ORDER.dto.orders.OrdersRequest;
 import com.example.MyProject.ORDER.dto.orders.OrdersResponse;
@@ -20,7 +21,7 @@ import com.example.MyProject.PRODUCT.service.BranchService;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
 import com.example.MyProject.common.exception.BusinessException;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -28,15 +29,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.text.NumberFormat;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class OrdersServiceImpl implements OrdersService {
 
     private final OrdersMapper ordersMapper;
@@ -48,6 +50,47 @@ public class OrdersServiceImpl implements OrdersService {
     private final ProductService productService;
     private final BranchService branchService;
     private final InventoryService inventoryService;
+    private final WebNotificationService webNotificationService;
+
+    @Autowired
+    public OrdersServiceImpl(
+            OrdersMapper ordersMapper,
+            OrdersRepository ordersRepository,
+            CartRepository cartRepository,
+            RedisCartService redisCartService,
+            OrderNotificationService orderNotificationService,
+            UseraddressService useraddressService,
+            ProductService productService,
+            BranchService branchService,
+            InventoryService inventoryService,
+            WebNotificationService webNotificationService
+    ) {
+        this.ordersMapper = ordersMapper;
+        this.ordersRepository = ordersRepository;
+        this.cartRepository = cartRepository;
+        this.redisCartService = redisCartService;
+        this.orderNotificationService = orderNotificationService;
+        this.useraddressService = useraddressService;
+        this.productService = productService;
+        this.branchService = branchService;
+        this.inventoryService = inventoryService;
+        this.webNotificationService = webNotificationService;
+    }
+
+    public OrdersServiceImpl(
+            OrdersMapper ordersMapper,
+            OrdersRepository ordersRepository,
+            CartRepository cartRepository,
+            RedisCartService redisCartService,
+            OrderNotificationService orderNotificationService,
+            UseraddressService useraddressService,
+            ProductService productService,
+            BranchService branchService,
+            InventoryService inventoryService
+    ) {
+        this(ordersMapper, ordersRepository, cartRepository, redisCartService, orderNotificationService,
+                useraddressService, productService, branchService, inventoryService, null);
+    }
 
     @Transactional
     @Override
@@ -132,7 +175,24 @@ public class OrdersServiceImpl implements OrdersService {
 
         order.setTotalAmount(total.max(BigDecimal.ZERO));
         order.setOrderItems(orderItems);
-        ordersRepository.save(order);
+        Orders savedOrder = ordersRepository.save(order);
+
+        if (webNotificationService != null && savedOrder != null) {
+            String vndAmount = NumberFormat.getIntegerInstance(Locale.of("vi", "VN")).format(savedOrder.getTotalAmount().longValue()) + "₫";
+            webNotificationService.notifyAccount(
+                    accountId,
+                    "ORDER",
+                    "Đặt hàng thành công #DH" + savedOrder.getId(),
+                    "Đơn hàng #DH" + savedOrder.getId() + " (" + vndAmount + ") đã được khởi tạo và đang chờ thanh toán.",
+                    "order.html"
+            );
+            webNotificationService.notifyAdmins(
+                    "ORDER",
+                    "Đơn hàng mới #DH" + savedOrder.getId(),
+                    "Khách hàng " + savedOrder.getReceiverName() + " vừa tạo đơn hàng #DH" + savedOrder.getId() + " trị giá " + vndAmount + ".",
+                    "admin-orders.html"
+            );
+        }
 
         List<Long> orderedProductIds = orderItems.stream()
                 .map(i -> i.getProducts().getId())
@@ -223,6 +283,27 @@ public class OrdersServiceImpl implements OrdersService {
         if ("COMPLETED".equals(status)) {
             orderNotificationService.sendOrderPaidEmailAsync(orders.getId(), "ADMIN_CONFIRM");
         }
+
+        if (webNotificationService != null && orders.getUseraddresses() != null && orders.getUseraddresses().getAccount() != null) {
+            Long ownerId = orders.getUseraddresses().getAccount().getId();
+            if ("COMPLETED".equals(status)) {
+                webNotificationService.notifyAccount(
+                        ownerId,
+                        "ORDER",
+                        "Đơn hàng #DH" + orders.getId() + " đã hoàn tất",
+                        "Đơn hàng #DH" + orders.getId() + " đã xác nhận thanh toán & kích hoạt bảo hành điện tử thành công.",
+                        "order.html"
+                );
+            } else if ("CANCELLED".equals(status)) {
+                webNotificationService.notifyAccount(
+                        ownerId,
+                        "ORDER",
+                        "Đơn hàng #DH" + orders.getId() + " đã hủy",
+                        "Đơn hàng #DH" + orders.getId() + " đã được hủy và hoàn lại số lượng tồn kho.",
+                        "order.html"
+                );
+            }
+        }
     }
 
     @Override
@@ -246,6 +327,22 @@ public class OrdersServiceImpl implements OrdersService {
         restoreStockForOrder(orders);
         orders.setStatus("CANCELLED");
         ordersRepository.save(orders);
+
+        if (webNotificationService != null) {
+            webNotificationService.notifyAccount(
+                    account.getId(),
+                    "ORDER",
+                    "Đã hủy đơn hàng #DH" + orders.getId(),
+                    "Bạn đã hủy thành công đơn hàng #DH" + orders.getId() + ".",
+                    "order.html"
+            );
+            webNotificationService.notifyAdmins(
+                    "ORDER",
+                    "Khách hủy đơn #DH" + orders.getId(),
+                    "Khách hàng " + orders.getReceiverName() + " vừa hủy đơn hàng #DH" + orders.getId() + ".",
+                    "admin-orders.html"
+            );
+        }
     }
 
     @Override

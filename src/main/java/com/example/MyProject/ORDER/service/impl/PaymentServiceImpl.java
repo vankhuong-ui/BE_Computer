@@ -1,6 +1,7 @@
 package com.example.MyProject.ORDER.service.impl;
 
 import com.example.MyProject.AUTH.entity.Account;
+import com.example.MyProject.AUTH.service.WebNotificationService;
 import com.example.MyProject.ORDER.config.SePayConfig;
 import com.example.MyProject.ORDER.config.VNPayConfig;
 import com.example.MyProject.ORDER.dto.payment.PaymentResponse;
@@ -16,8 +17,8 @@ import com.example.MyProject.ORDER.service.OrderNotificationService;
 import com.example.MyProject.ORDER.service.PaymentService;
 import com.example.MyProject.common.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.text.NumberFormat;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -38,7 +40,6 @@ import java.util.regex.Pattern;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
 
     private final OrdersRepository ordersRepository;
@@ -48,6 +49,41 @@ public class PaymentServiceImpl implements PaymentService {
     private final SePayConfig sePayConfig;
     private final SimpMessagingTemplate messagingTemplate;
     private final OrderNotificationService orderNotificationService;
+    private final WebNotificationService webNotificationService;
+
+    @Autowired
+    public PaymentServiceImpl(
+            OrdersRepository ordersRepository,
+            PaymentRepository paymentRepository,
+            PaymentMapper paymentMapper,
+            VNPayConfig vnPayConfig,
+            SePayConfig sePayConfig,
+            SimpMessagingTemplate messagingTemplate,
+            OrderNotificationService orderNotificationService,
+            WebNotificationService webNotificationService
+    ) {
+        this.ordersRepository = ordersRepository;
+        this.paymentRepository = paymentRepository;
+        this.paymentMapper = paymentMapper;
+        this.vnPayConfig = vnPayConfig;
+        this.sePayConfig = sePayConfig;
+        this.messagingTemplate = messagingTemplate;
+        this.orderNotificationService = orderNotificationService;
+        this.webNotificationService = webNotificationService;
+    }
+
+    public PaymentServiceImpl(
+            OrdersRepository ordersRepository,
+            PaymentRepository paymentRepository,
+            PaymentMapper paymentMapper,
+            VNPayConfig vnPayConfig,
+            SePayConfig sePayConfig,
+            SimpMessagingTemplate messagingTemplate,
+            OrderNotificationService orderNotificationService
+    ) {
+        this(ordersRepository, paymentRepository, paymentMapper, vnPayConfig, sePayConfig,
+                messagingTemplate, orderNotificationService, null);
+    }
 
     @Override
     public String createVNPayPayment(Long orderId, HttpServletRequest request) {
@@ -144,6 +180,7 @@ public class PaymentServiceImpl implements PaymentService {
             order.setPaidAt(LocalDateTime.now());
             ordersRepository.save(order);
             orderNotificationService.sendOrderPaidEmailAsync(order.getId(), "VNPAY");
+            dispatchPaymentSuccessNotifications(order, amount, "VNPay");
         }
 
         Payment payment = Payment.builder()
@@ -255,6 +292,7 @@ public class PaymentServiceImpl implements PaymentService {
             order.setPaidAt(LocalDateTime.now());
             ordersRepository.save(order);
             orderNotificationService.sendOrderPaidEmailAsync(order.getId(), "SEPAY");
+            dispatchPaymentSuccessNotifications(order, transferAmount, "SePay VietQR");
         }
 
         String responseCode = isOrderCancelled
@@ -345,6 +383,33 @@ public class PaymentServiceImpl implements PaymentService {
         String signValue = VNPayConfig.hmacSHA512(vnPayConfig.getSecretKey(), hashData.toString());
         if (!signValue.equalsIgnoreCase(vnpSecureHash)) {
             throw new IllegalArgumentException("Invalid Checksum");
+        }
+    }
+
+    private void dispatchPaymentSuccessNotifications(Orders order, BigDecimal paidAmount, String gatewayLabel) {
+        if (webNotificationService == null || order == null) return;
+        try {
+            String vndAmount = NumberFormat.getIntegerInstance(Locale.of("vi", "VN")).format(paidAmount.longValue()) + "₫";
+            Long ownerId = (order.getUseraddresses() != null && order.getUseraddresses().getAccount() != null)
+                    ? order.getUseraddresses().getAccount().getId()
+                    : null;
+            if (ownerId != null) {
+                webNotificationService.notifyAccount(
+                        ownerId,
+                        "PAYMENT",
+                        "Thanh toán thành công #DH" + order.getId(),
+                        "Đã xác nhận thanh toán " + vndAmount + " qua " + gatewayLabel + ". Bảo hành điện tử đã tự động kích hoạt.",
+                        "order.html"
+                );
+            }
+            webNotificationService.notifyAdmins(
+                    "PAYMENT",
+                    "Nhận thanh toán #DH" + order.getId(),
+                    "Đơn hàng #DH" + order.getId() + " vừa thanh toán thành công " + vndAmount + " qua " + gatewayLabel + ".",
+                    "admin-payment.html"
+            );
+        } catch (Exception e) {
+            log.warn("Could not dispatch web payment notification for order #{}: {}", order.getId(), e.getMessage());
         }
     }
 }

@@ -1,0 +1,145 @@
+package com.example.MyProject.AUTH.service.impl;
+
+import com.example.MyProject.AUTH.dto.notification.NotificationFeedResponse;
+import com.example.MyProject.AUTH.dto.notification.NotificationItemResponse;
+import com.example.MyProject.AUTH.entity.Account;
+import com.example.MyProject.AUTH.entity.WebNotification;
+import com.example.MyProject.AUTH.repository.AccountRepository;
+import com.example.MyProject.AUTH.repository.WebNotificationRepository;
+import com.example.MyProject.AUTH.service.WebNotificationService;
+import com.example.MyProject.common.exception.BusinessException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class WebNotificationServiceImpl implements WebNotificationService {
+
+    private final WebNotificationRepository notificationRepository;
+    private final AccountRepository accountRepository;
+
+    @Override
+    @Transactional
+    public void notifyAccount(Long accountId, String type, String title, String message, String targetUrl) {
+        if (accountId == null || title == null || title.isBlank() || message == null || message.isBlank()) {
+            return;
+        }
+        try {
+            Account account = accountRepository.findById(accountId).orElse(null);
+            if (account == null) return;
+
+            WebNotification saved = notificationRepository.save(WebNotification.builder()
+                    .account(account)
+                    .type(type != null ? type.toUpperCase() : "SYSTEM")
+                    .title(title.trim())
+                    .message(message.trim())
+                    .targetUrl(targetUrl)
+                    .read(false)
+                    .createdAt(LocalDateTime.now())
+                    .build());
+
+            afterNotificationSaved(account.getId(), saved);
+        } catch (Exception e) {
+            log.warn("Could not save notification for account #{}: {}", accountId, e.getMessage());
+        }
+    }
+
+    @Override
+    @Transactional
+    public void notifyAdmins(String type, String title, String message, String targetUrl) {
+        if (title == null || title.isBlank() || message == null || message.isBlank()) {
+            return;
+        }
+        try {
+            List<Account> admins = accountRepository.findByRoleContainingIgnoreCase("ADMIN");
+            for (Account admin : admins) {
+                WebNotification saved = notificationRepository.save(WebNotification.builder()
+                        .account(admin)
+                        .type(type != null ? type.toUpperCase() : "SYSTEM")
+                        .title(title.trim())
+                        .message(message.trim())
+                        .targetUrl(targetUrl)
+                        .read(false)
+                        .createdAt(LocalDateTime.now())
+                        .build());
+                afterNotificationSaved(admin.getId(), saved);
+            }
+        } catch (Exception e) {
+            log.warn("Could not save admin notification: {}", e.getMessage());
+        }
+    }
+
+    protected void afterNotificationSaved(Long accountId, WebNotification saved) {
+        // Hook point extended in Release 7 for real-time WebSocket signal dispatch
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public NotificationFeedResponse getMyNotifications(int page, int size) {
+        Account current = requireCurrentAccount();
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+
+        Page<WebNotification> pageRes = notificationRepository.findByAccount_IdOrderByCreatedAtDesc(
+                current.getId(), PageRequest.of(safePage, safeSize)
+        );
+        long unreadCount = notificationRepository.countByAccount_IdAndReadFalse(current.getId());
+
+        List<NotificationItemResponse> items = pageRes.getContent().stream()
+                .map(n -> new NotificationItemResponse(
+                        n.getId(),
+                        n.getType(),
+                        n.getTitle(),
+                        n.getMessage(),
+                        n.getTargetUrl(),
+                        n.isRead(),
+                        n.getCreatedAt()
+                ))
+                .toList();
+
+        return new NotificationFeedResponse(
+                unreadCount,
+                safePage,
+                safeSize,
+                pageRes.getTotalPages(),
+                pageRes.getTotalElements(),
+                items
+        );
+    }
+
+    @Override
+    @Transactional
+    public void markAsRead(Long notificationId) {
+        Account current = requireCurrentAccount();
+        WebNotification notif = notificationRepository.findByIdAndAccount_Id(notificationId, current.getId())
+                .orElseThrow(() -> new BusinessException("Không tìm thấy thông báo"));
+        if (!notif.isRead()) {
+            notif.setRead(true);
+            notificationRepository.save(notif);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void markAllAsRead() {
+        Account current = requireCurrentAccount();
+        notificationRepository.markAllReadByAccountId(current.getId());
+    }
+
+    private Account requireCurrentAccount() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof Account account)) {
+            throw new BusinessException("Vui lòng đăng nhập để xem thông báo");
+        }
+        return account;
+    }
+}

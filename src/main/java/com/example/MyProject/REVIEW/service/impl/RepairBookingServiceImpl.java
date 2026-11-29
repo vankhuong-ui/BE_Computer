@@ -1,6 +1,7 @@
 package com.example.MyProject.REVIEW.service.impl;
 
 import com.example.MyProject.AUTH.entity.Account;
+import com.example.MyProject.AUTH.service.WebNotificationService;
 import com.example.MyProject.PRODUCT.entity.Branch;
 import com.example.MyProject.PRODUCT.service.BranchService;
 import com.example.MyProject.REVIEW.dto.repair.RepairBookingRequest;
@@ -10,7 +11,7 @@ import com.example.MyProject.REVIEW.repository.RepairBookingRepository;
 import com.example.MyProject.REVIEW.service.RepairBookingService;
 import com.example.MyProject.common.PhoneValidator;
 import com.example.MyProject.common.exception.BusinessException;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
@@ -25,11 +26,26 @@ import java.util.List;
 import java.util.Locale;
 
 @Service
-@RequiredArgsConstructor
 public class RepairBookingServiceImpl implements RepairBookingService {
 
     private final RepairBookingRepository repairBookingRepository;
     private final BranchService branchService;
+    private final WebNotificationService webNotificationService;
+
+    @Autowired
+    public RepairBookingServiceImpl(
+            RepairBookingRepository repairBookingRepository,
+            BranchService branchService,
+            WebNotificationService webNotificationService
+    ) {
+        this.repairBookingRepository = repairBookingRepository;
+        this.branchService = branchService;
+        this.webNotificationService = webNotificationService;
+    }
+
+    public RepairBookingServiceImpl(RepairBookingRepository repairBookingRepository, BranchService branchService) {
+        this(repairBookingRepository, branchService, null);
+    }
 
     @Transactional
     @Override
@@ -101,7 +117,25 @@ public class RepairBookingServiceImpl implements RepairBookingService {
                 .status("PENDING")
                 .build();
 
-        return toResponse(repairBookingRepository.save(booking));
+        RepairBooking saved = repairBookingRepository.save(booking);
+        if (webNotificationService != null) {
+            if (currentAccount != null) {
+                webNotificationService.notifyAccount(
+                        currentAccount.getId(),
+                        "REPAIR",
+                        "Đặt lịch sửa chữa #SC-" + saved.getId(),
+                        "Lịch hẹn " + saved.getDeviceModel() + " (" + saved.getAppointmentTime() + " ngày " + saved.getAppointmentDate() + ") đã được ghi nhận.",
+                        "profile.html"
+                );
+            }
+            webNotificationService.notifyAdmins(
+                    "REPAIR",
+                    "Lịch hẹn sửa chữa mới #SC-" + saved.getId(),
+                    "Khách " + saved.getCustomerName() + " (" + saved.getCustomerPhone() + ") đặt lịch sửa " + saved.getDeviceModel() + ".",
+                    "admin-repairs.html"
+            );
+        }
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -133,7 +167,18 @@ public class RepairBookingServiceImpl implements RepairBookingService {
         if (adminNote != null) {
             booking.setAdminNote(adminNote.trim());
         }
-        return toResponse(repairBookingRepository.save(booking));
+        RepairBooking saved = repairBookingRepository.save(booking);
+        if (webNotificationService != null && saved.getAccount() != null) {
+            webNotificationService.notifyAccount(
+                    saved.getAccount().getId(),
+                    "REPAIR",
+                    "Cập nhật lịch sửa chữa #SC-" + saved.getId(),
+                    "Lịch hẹn " + saved.getDeviceModel() + " đã chuyển sang trạng thái " + upper
+                            + (saved.getAdminNote() != null && !saved.getAdminNote().isBlank() ? ": " + saved.getAdminNote() : "."),
+                    "profile.html"
+            );
+        }
+        return toResponse(saved);
     }
 
     @Override

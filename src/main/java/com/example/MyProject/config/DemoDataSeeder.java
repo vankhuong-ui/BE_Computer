@@ -2,8 +2,10 @@ package com.example.MyProject.config;
 
 import com.example.MyProject.AUTH.entity.Account;
 import com.example.MyProject.AUTH.entity.Useraddresses;
+import com.example.MyProject.AUTH.entity.WebNotification;
 import com.example.MyProject.AUTH.repository.AccountRepository;
 import com.example.MyProject.AUTH.repository.UseraddressRepository;
+import com.example.MyProject.AUTH.repository.WebNotificationRepository;
 import com.example.MyProject.ORDER.entity.Cart;
 import com.example.MyProject.ORDER.entity.OrderItem;
 import com.example.MyProject.ORDER.entity.Orders;
@@ -66,6 +68,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final ReviewRepository reviewRepository;
     private final WarrantyClaimRepository warrantyClaimRepository;
     private final RepairBookingRepository repairBookingRepository;
+    private final WebNotificationRepository webNotificationRepository;
 
     @Override
     public void run(String... args) {
@@ -74,13 +77,13 @@ public class DemoDataSeeder implements CommandLineRunner {
             return;
         }
         log.info("Initializing one-time demo dataset for HK COMPUTER...");
-        seedAccountIfAbsent("admin@hkcomputer.vn", "Quản trị viên HK", "Admin@123", "ADMIN");
+        Account admin = seedAccountIfAbsent("admin@hkcomputer.vn", "Quản trị viên HK", "Admin@123", "ADMIN");
         Account customer1 = seedAccountIfAbsent("khachhang@hkcomputer.vn", "Nguyễn Văn An", "User@123", "USER");
         Account customer2 = seedAccountIfAbsent("khach@hkcomputer.vn", "Trần Minh Hoàng", "Khach@123", "USER");
 
         List<Branch> coreBranches = ensureCoreBranches();
         seedCatalogAndCoreBranchInventory(coreBranches);
-        seedOperationalDemoData(customer1, customer2, coreBranches);
+        seedOperationalDemoData(admin, customer1, customer2, coreBranches);
     }
 
     private Account seedAccountIfAbsent(String gmail, String accountName, String rawPassword, String role) {
@@ -402,7 +405,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         inventoryRepository.save(inv);
     }
 
-    private void seedOperationalDemoData(Account customer1, Account customer2, List<Branch> coreBranches) {
+    private void seedOperationalDemoData(Account admin, Account customer1, Account customer2, List<Branch> coreBranches) {
         if (customer1 == null || coreBranches.isEmpty()) return;
 
         Branch hn = coreBranches.get(0);
@@ -624,6 +627,38 @@ public class DemoDataSeeder implements CommandLineRunner {
                     .status("COMPLETED")
                     .adminNote("Đã cài đặt hoàn tất, kích hoạt bản quyền và bàn giao máy cho khách.")
                     .build());
+        }
+
+        if (webNotificationRepository.count() == 0) {
+            webNotificationRepository.save(WebNotification.builder()
+                    .account(customer1)
+                    .type("PAYMENT")
+                    .title("Thanh toán thành công đơn hàng")
+                    .message("Giao dịch mua Bàn phím Keychron K8 Pro & SSD Samsung 990 PRO đã hoàn tất qua VNPay. Bảo hành điện tử 12-36 tháng đã kích hoạt.")
+                    .targetUrl("order.html")
+                    .read(false)
+                    .createdAt(now.minusHours(12))
+                    .build());
+            webNotificationRepository.save(WebNotification.builder()
+                    .account(customer1)
+                    .type("WARRANTY")
+                    .title("Cập nhật phiếu bảo hành Dell Latitude 5500")
+                    .message("Chi nhánh Quận 10 đang vệ sinh cụm quạt tản nhiệt và tra keo MX-4 cho thiết bị của bạn.")
+                    .targetUrl("warranty.html")
+                    .read(false)
+                    .createdAt(now.minusHours(3))
+                    .build());
+            if (admin != null) {
+                webNotificationRepository.save(WebNotification.builder()
+                        .account(admin)
+                        .type("ORDER")
+                        .title("Báo cáo đơn hàng & bảo hành mới")
+                        .message("Hệ thống ghi nhận các giao dịch hoàn tất qua SePay/VNPay và 1 phiếu bảo hành đang chờ xử lý.")
+                        .targetUrl("admin-orders.html")
+                        .read(false)
+                        .createdAt(now.minusHours(2))
+                        .build());
+            }
         }
     }
 
