@@ -29,6 +29,8 @@ public class JwtService {
         Map<String, Object> claims = new HashMap<>();
         claims.put("role", account.getRole());
         claims.put("id", account.getId());
+        claims.put("accountname", account.getAccountname());
+        claims.put("enabled", account.isEnabled());
         return createToken(claims, account.getGmail());
     }
 

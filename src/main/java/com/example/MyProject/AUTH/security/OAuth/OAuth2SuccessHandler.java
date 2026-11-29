@@ -17,6 +17,8 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 @Slf4j
 @Component
@@ -99,7 +101,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
                 String baseUrl = frontendUrl.endsWith("/")
                         ? frontendUrl.substring(0, frontendUrl.length() - 1)
                         : frontendUrl;
-                response.sendRedirect(baseUrl + "/dang-nhap.html?error=account_disabled");
+                response.sendRedirect(baseUrl + "/trangchu.html?error=account_disabled");
                 return;
             }
 
@@ -157,10 +159,18 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         String baseUrl = frontendUrl.endsWith("/")
                 ? frontendUrl.substring(0, frontendUrl.length() - 1)
                 : frontendUrl;
+        String encodedName = URLEncoder.encode(
+                account.getAccountname() != null ? account.getAccountname() : account.getGmail(),
+                StandardCharsets.UTF_8
+        );
+        String encodedEmail = URLEncoder.encode(account.getGmail(), StandardCharsets.UTF_8);
         String redirectUrl =
                 baseUrl + "/trangchu.html"
-                        + "#accessToken="
-                        + accessToken;
+                        + "#accessToken=" + accessToken
+                        + "&id=" + account.getId()
+                        + "&gmail=" + encodedEmail
+                        + "&accountname=" + encodedName
+                        + "&role=" + (account.getRole() != null ? account.getRole() : "USER");
 
         response.sendRedirect(redirectUrl);
     }
