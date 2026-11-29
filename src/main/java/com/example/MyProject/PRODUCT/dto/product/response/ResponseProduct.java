@@ -17,6 +17,8 @@ public record ResponseProduct(
         String groupType,
         Integer totalStock,
         Integer locationStock,
-        Integer availableBranchCount
+        Integer availableBranchCount,
+        Double avgRating,
+        Long reviewCount
 ) {
 }

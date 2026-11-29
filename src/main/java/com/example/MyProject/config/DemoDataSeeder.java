@@ -69,6 +69,11 @@ public class DemoDataSeeder implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        if (productRepository.count() > 0 && ordersRepository.count() > 0) {
+            log.info("Database already initialized — skipping DemoDataSeeder.");
+            return;
+        }
+        log.info("Initializing one-time demo dataset for HK COMPUTER...");
         seedAccountIfAbsent("admin@hkcomputer.vn", "Quản trị viên HK", "Admin@123", "ADMIN");
         Account customer1 = seedAccountIfAbsent("khachhang@hkcomputer.vn", "Nguyễn Văn An", "User@123", "USER");
         Account customer2 = seedAccountIfAbsent("khach@hkcomputer.vn", "Trần Minh Hoàng", "Khach@123", "USER");
@@ -462,12 +467,15 @@ public class DemoDataSeeder implements CommandLineRunner {
 
             Orders o2 = null;
             if (dell5500 != null) {
+                List<Products> o2Products = monLg != null ? List.of(dell5500, monLg) : List.of(dell5500);
+                List<Integer> o2Qty = monLg != null ? List.of(1, 1) : List.of(1);
                 o2 = createSampleOrder(addr1Hn, hcm, "STORE_PICKUP", "COMPLETED",
-                        now.minusDays(3), List.of(dell5500), List.of(1));
+                        now.minusDays(3), o2Products, o2Qty);
                 saveSamplePayment(o2, "VNP_DEMO_2002", "VNPAY", o2.getTotalAmount(), "SUCCESS", "00", now.minusDays(3));
 
+                // dell5500 đã đánh giá (4 sao thực tế), còn monLg để trống cho khách demo test gửi đánh giá
                 reviewRepository.save(Review.builder()
-                        .order(o2).product(dell5500).rating(5)
+                        .order(o2).product(dell5500).rating(4)
                         .comment("Màn hình 15.6 inch sắc nét kèm phím số kế toán cực tiện, nhận máy trực tiếp tại chi nhánh Quận 10 được hỗ trợ cài đặt miễn phí.")
                         .build());
             }
@@ -482,17 +490,29 @@ public class DemoDataSeeder implements CommandLineRunner {
                         .order(o3).product(pcTitan).rating(5)
                         .comment("Bộ PC HK Titan đi dây gọn đẹp, chiến mượt mọi tựa game 1440p, giao tại Đà Nẵng đóng thùng gỗ an toàn.")
                         .build());
+                reviewRepository.save(Review.builder()
+                        .order(o3).product(monLg).rating(5)
+                        .comment("Màn LG 27 inch 180Hz màu lên rất tươi, tần số quét cao làm việc lẫn chơi game đều mượt.")
+                        .build());
             }
 
             if (keyK8 != null && ssd990 != null) {
                 Orders o4 = createSampleOrder(addr1Hn, hn, "HOME_DELIVERY", "COMPLETED",
-                        now.minusHours(5), List.of(keyK8, ssd990), List.of(1, 1));
-                saveSamplePayment(o4, "VNP_DEMO_2004", "VNPAY", o4.getTotalAmount(), "SUCCESS", "00", now.minusHours(5));
+                        now.minusHours(12), List.of(keyK8, ssd990), List.of(1, 1));
+                saveSamplePayment(o4, "VNP_DEMO_2004", "VNPAY", o4.getTotalAmount(), "SUCCESS", "00", now.minusHours(12));
+
+                // ssd990 đã đánh giá, keyK8 để trống cho tài khoản khachhang@hkcomputer.vn test đánh giá
+                reviewRepository.save(Review.builder()
+                        .order(o4).product(ssd990).rating(5)
+                        .comment("Ổ SSD Samsung 990 PRO tốc độ đọc ghi cực nhanh, kỹ thuật chi nhánh Thái Hà hỗ trợ clone Windows rất nhiệt tình.")
+                        .build());
             }
 
             if (asusOled != null) {
-                createSampleOrder(addr1Hn, hn, "HOME_DELIVERY", "UNPAID",
-                        now.minusMinutes(8), List.of(asusOled), List.of(1));
+                Orders o5 = createSampleOrder(addr2Dn, hcm, "HOME_DELIVERY", "COMPLETED",
+                        now.minusDays(1), List.of(asusOled), List.of(1));
+                saveSamplePayment(o5, "SEPAY_DEMO_1005", "SEPAY", o5.getTotalAmount(), "SUCCESS", "00", now.minusDays(1));
+                // Để trống chưa đánh giá cho tài khoản khach@hkcomputer.vn dễ test
             }
 
             if (hpPav != null) {

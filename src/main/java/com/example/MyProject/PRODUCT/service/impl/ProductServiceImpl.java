@@ -15,6 +15,8 @@ import com.example.MyProject.PRODUCT.repository.InventoryRepository;
 import com.example.MyProject.PRODUCT.repository.ProductRepository;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
+import com.example.MyProject.REVIEW.dto.review.ProductRatingSummary;
+import com.example.MyProject.REVIEW.service.ReviewStatsService;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -39,6 +41,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductMapper productMapper;
     private final InventoryRepository inventoryRepository;
     private final InventoryService inventoryService;
+    private final ReviewStatsService reviewStatsService;
 
     @Override
     @Transactional
@@ -251,6 +254,9 @@ public class ProductServiceImpl implements ProductService {
         if (products.isEmpty()) return List.of();
         List<Long> pIds = products.stream().map(Products::getId).filter(Objects::nonNull).toList();
         List<Object[]> stockRows = pIds.isEmpty() ? List.of() : inventoryRepository.findActiveStockSummaryByProductIds(pIds);
+        Map<Long, ProductRatingSummary> ratingMap = pIds.isEmpty()
+                ? Map.of()
+                : reviewStatsService.getRatingSummariesByProductIds(pIds);
 
         boolean filterByBranch = branchId != null;
         boolean filterByCity = !filterByBranch && city != null && !city.isBlank();
@@ -282,6 +288,9 @@ public class ProductServiceImpl implements ProductService {
             int totalStock = stats[0];
             int effectiveLocStock = (filterByBranch || filterByCity) ? stats[1] : totalStock;
             int availBranches = stats[2];
+            ProductRatingSummary ratingSummary = ratingMap.get(p.getId());
+            Double avgRating = ratingSummary != null ? ratingSummary.avgRating() : null;
+            Long reviewCount = ratingSummary != null ? ratingSummary.reviewCount() : 0L;
             String groupType = base.groupType() != null && !base.groupType().isBlank() ? base.groupType() : "LAPTOP";
 
             result.add(new ResponseProduct(
@@ -299,7 +308,9 @@ public class ProductServiceImpl implements ProductService {
                     groupType,
                     totalStock,
                     effectiveLocStock,
-                    availBranches
+                    availBranches,
+                    avgRating,
+                    reviewCount
             ));
         }
         return result;
