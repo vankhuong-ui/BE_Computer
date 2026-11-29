@@ -21,6 +21,15 @@ import com.example.MyProject.PRODUCT.service.BranchService;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
 import com.example.MyProject.common.exception.BusinessException;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -28,9 +37,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -371,6 +383,80 @@ public class OrdersServiceImpl implements OrdersService {
     public Orders requireOwnedOrderWithDetails(Long orderId, Long accountId) {
         return ordersRepository.findByIdAndAccountIdWithDetails(orderId, accountId)
                 .orElseThrow(() -> new BusinessException("Đơn hàng không tồn tại hoặc không thuộc tài khoản của bạn"));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] exportOrdersWorkbook(String status) {
+        String normStatus = (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status.trim()))
+                ? status.trim().toUpperCase(Locale.ROOT)
+                : null;
+
+        List<Orders> orders = ordersRepository.findAllWithItemsForDashboard();
+        if (normStatus != null) {
+            orders = orders.stream()
+                    .filter(o -> normStatus.equalsIgnoreCase(o.getStatus()))
+                    .toList();
+        }
+
+        String[] headers = {
+                "Mã đơn", "Người nhận", "Số điện thoại", "Hình thức nhận",
+                "Địa chỉ / Cơ sở nhận", "Sản phẩm đặt mua", "Tổng tiền VNĐ",
+                "Trạng thái", "Ngày tạo", "Ngày thanh toán"
+        };
+        int[] widths = {14, 24, 16, 18, 42, 52, 18, 16, 20, 20};
+        DateTimeFormatter dtf = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+
+        try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet("DonHang");
+
+            CellStyle headStyle = wb.createCellStyle();
+            headStyle.setFillForegroundColor(IndexedColors.DARK_BLUE.getIndex());
+            headStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            Font font = wb.createFont();
+            font.setBold(true);
+            font.setColor(IndexedColors.WHITE.getIndex());
+            headStyle.setFont(font);
+
+            Row head = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) {
+                Cell c = head.createCell(i);
+                c.setCellValue(headers[i]);
+                c.setCellStyle(headStyle);
+                sheet.setColumnWidth(i, widths[i] * 256);
+            }
+
+            int rIdx = 1;
+            for (Orders o : orders) {
+                Row row = sheet.createRow(rIdx++);
+                String fulfillment = "STORE_PICKUP".equalsIgnoreCase(o.getFulfillmentType())
+                        ? "Nhận tại cửa hàng"
+                        : "Giao tận nơi";
+                String dest = "STORE_PICKUP".equalsIgnoreCase(o.getFulfillmentType()) && o.getPickupBranch() != null
+                        ? o.getPickupBranch().getName() + " — " + o.getPickupBranch().getAddress()
+                        : (o.getUseraddresses() != null ? o.getUseraddresses().getAddress() : "");
+                String itemsSummary = o.getOrderItems() == null ? "" : o.getOrderItems().stream()
+                        .filter(i -> i.getProducts() != null)
+                        .map(i -> i.getProducts().getNameProduct() + " (x" + i.getQuantity() + ")")
+                        .collect(Collectors.joining("; "));
+
+                row.createCell(0).setCellValue("DH" + o.getId());
+                row.createCell(1).setCellValue(o.getReceiverName() != null ? o.getReceiverName() : "");
+                row.createCell(2).setCellValue(o.getReceiverPhone() != null ? o.getReceiverPhone() : "");
+                row.createCell(3).setCellValue(fulfillment);
+                row.createCell(4).setCellValue(dest != null ? dest : "");
+                row.createCell(5).setCellValue(itemsSummary);
+                row.createCell(6).setCellValue(o.getTotalAmount() != null ? o.getTotalAmount().doubleValue() : 0);
+                row.createCell(7).setCellValue(o.getStatus() != null ? o.getStatus() : "");
+                row.createCell(8).setCellValue(o.getCreatedAt() != null ? o.getCreatedAt().format(dtf) : "");
+                row.createCell(9).setCellValue(o.getPaidAt() != null ? o.getPaidAt().format(dtf) : "");
+            }
+
+            wb.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new BusinessException("Không thể xuất danh sách đơn hàng ra Excel: " + e.getMessage());
+        }
     }
 
     private void restoreStockForOrder(Orders orders) {

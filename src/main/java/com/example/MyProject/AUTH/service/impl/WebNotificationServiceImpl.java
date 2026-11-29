@@ -8,24 +8,44 @@ import com.example.MyProject.AUTH.repository.AccountRepository;
 import com.example.MyProject.AUTH.repository.WebNotificationRepository;
 import com.example.MyProject.AUTH.service.WebNotificationService;
 import com.example.MyProject.common.exception.BusinessException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class WebNotificationServiceImpl implements WebNotificationService {
 
     private final WebNotificationRepository notificationRepository;
     private final AccountRepository accountRepository;
+    private final SimpMessagingTemplate messagingTemplate;
+
+    @Autowired
+    public WebNotificationServiceImpl(
+            WebNotificationRepository notificationRepository,
+            AccountRepository accountRepository,
+            @Autowired(required = false) SimpMessagingTemplate messagingTemplate
+    ) {
+        this.notificationRepository = notificationRepository;
+        this.accountRepository = accountRepository;
+        this.messagingTemplate = messagingTemplate;
+    }
+
+    public WebNotificationServiceImpl(
+            WebNotificationRepository notificationRepository,
+            AccountRepository accountRepository
+    ) {
+        this(notificationRepository, accountRepository, null);
+    }
 
     @Override
     @Transactional
@@ -79,7 +99,20 @@ public class WebNotificationServiceImpl implements WebNotificationService {
     }
 
     protected void afterNotificationSaved(Long accountId, WebNotification saved) {
-        // Hook point extended in Release 7 for real-time WebSocket signal dispatch
+        if (messagingTemplate == null || accountId == null || saved == null) {
+            return;
+        }
+        try {
+            // Send only a lightweight signal (no PII on public STOMP broker); client fetches full details via JWT REST API
+            Object signalPayload = Map.of(
+                    "event", "NEW_NOTIFICATION",
+                    "type", saved.getType() != null ? saved.getType() : "SYSTEM",
+                    "notificationId", saved.getId() != null ? saved.getId() : 0L
+            );
+            messagingTemplate.convertAndSend("/topic/notifications/user-" + accountId, signalPayload);
+        } catch (Exception e) {
+            log.debug("WebSocket notification ping skipped for account #{}: {}", accountId, e.getMessage());
+        }
     }
 
     @Override

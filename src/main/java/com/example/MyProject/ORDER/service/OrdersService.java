@@ -22,4 +22,5 @@ public interface OrdersService {
     Optional<Orders> findOrderForWarrantyLookup(Long orderId, Long accountId, boolean isAdmin);
     Orders requireOrderForWarrantyClaim(Long orderId, Long accountId);
     Orders requireOwnedOrderWithDetails(Long orderId, Long accountId);
+    byte[] exportOrdersWorkbook(String status);
 }

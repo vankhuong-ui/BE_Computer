@@ -9,6 +9,9 @@ import com.example.MyProject.common.ProcessPageable;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -96,5 +99,17 @@ public class OrderController extends BaseController {
     ) {
         ordersService.cancelledOrder(id);
         return successResponse("Cancel order success!");
+    }
+
+    @GetMapping("/excel/export")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
+    public ResponseEntity<byte[]> exportOrdersExcel(
+            @RequestParam(name = "status", required = false) String status
+    ) {
+        byte[] content = ordersService.exportOrdersWorkbook(status);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"danh-sach-don-hang-hkcomputer.xlsx\"")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(content);
     }
 }
