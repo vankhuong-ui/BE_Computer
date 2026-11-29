@@ -4,14 +4,20 @@ import com.example.MyProject.common.ApiResponse;
 import com.example.MyProject.common.BaseController;
 import com.example.MyProject.common.ProcessPageable;
 import com.example.MyProject.PRODUCT.dto.product.request.RequestProduct;
+import com.example.MyProject.PRODUCT.dto.product.response.ProductExcelImportResult;
 import com.example.MyProject.PRODUCT.dto.product.response.ResponseProduct;
 import com.example.MyProject.PRODUCT.dto.product.response.ResponseSearchProduct;
+import com.example.MyProject.PRODUCT.service.ProductExcelService;
 import com.example.MyProject.PRODUCT.service.ProductService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 
@@ -21,6 +27,7 @@ import java.math.BigDecimal;
 public class ProductController extends BaseController {
 
     private final ProductService productService;
+    private final ProductExcelService productExcelService;
 
     @GetMapping
     public ApiResponse<Page<ResponseProduct>> showAll(
@@ -136,5 +143,36 @@ public class ProductController extends BaseController {
     @GetMapping("/slug/{slug}")
     public ApiResponse<ResponseProduct> getBySlug(@PathVariable("slug") String slug) {
         return successDataResponse("Đã tìm thấy", productService.getBySlug(slug));
+    }
+
+    @GetMapping("/excel/template")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
+    public ResponseEntity<byte[]> downloadExcelTemplate() {
+        byte[] content = productExcelService.generateTemplateWorkbook();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"mau-nhap-san-pham-hkcomputer.xlsx\"")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(content);
+    }
+
+    @GetMapping("/excel/export")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
+    public ResponseEntity<byte[]> exportProductsToExcel(
+            @RequestParam(name = "group_type", required = false) String groupType
+    ) {
+        byte[] content = productExcelService.exportCatalogWorkbook(groupType);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"danh-sach-san-pham-hkcomputer.xlsx\"")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(content);
+    }
+
+    @PostMapping(value = "/excel/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
+    public ApiResponse<ProductExcelImportResult> importProductsFromExcel(
+            @RequestParam("file") MultipartFile file
+    ) {
+        ProductExcelImportResult result = productExcelService.importCatalogWorkbook(file);
+        return successDataResponse("Xử lý nhập file Excel hoàn tất", result);
     }
 }

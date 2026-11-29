@@ -50,6 +50,11 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
 	// =========================
+	// Excel Import/Export (Apache POI)
+	// =========================
+	implementation 'org.apache.poi:poi-ooxml:5.3.0'
+
+	// =========================
 	// Lombok, MapStruct & .env
 	// =========================
 	compileOnly 'org.projectlombok:lombok'
