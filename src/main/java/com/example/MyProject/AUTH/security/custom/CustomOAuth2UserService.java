@@ -107,9 +107,8 @@ public class CustomOAuth2UserService
 
             account.setEnabled(true);
 
-            // Password để null vì account
-            // đăng ký bằng Google
-            account.setPassword(null);
+            // Password để rỗng vì account đăng ký bằng Google (cột password NOT NULL trong DB)
+            account.setPassword("");
 
             account =
                     accountRepository.save(account);

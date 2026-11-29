@@ -90,7 +90,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
             account.setGoogleid(googleId);
             account.setRole("USER");
             account.setEnabled(true);
-            account.setPassword(null);
+            account.setPassword("");
 
             account = accountRepository.save(account);
 

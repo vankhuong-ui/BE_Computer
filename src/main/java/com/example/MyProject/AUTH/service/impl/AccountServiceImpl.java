@@ -92,7 +92,7 @@ public class AccountServiceImpl implements AccountService {
 
         Account account = accountRepository.findBygmail(gmail)
                 .orElseThrow(() -> new BusinessException("Tài khoản không tồn tại"));
-        if (account.getPassword() == null) {
+        if (account.getPassword() == null || account.getPassword().isEmpty()) {
             account.setPassword(passwordEncoder.encode(newPassword));
             accountRepository.save(account);
         } else {
