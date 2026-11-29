@@ -15,6 +15,7 @@ import com.example.MyProject.PRODUCT.repository.ProductRepository;
 import com.example.MyProject.PRODUCT.service.ProductExcelService;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
+import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
@@ -227,12 +228,13 @@ public class ProductExcelServiceImpl implements ProductExcelService {
         int updatedCount = 0;
         List<ExcelImportError> errors = new ArrayList<>();
 
+        ZipSecureFile.setMinInflateRatio(0.01d);
         try (InputStream is = file.getInputStream(); Workbook wb = new XSSFWorkbook(is)) {
             if (wb.getNumberOfSheets() == 0) {
                 throw new BusinessException("File Excel không chứa sheet dữ liệu nào.");
             }
             Sheet sheet = wb.getSheetAt(0);
-            int lastRow = sheet.getLastRowNum();
+            int lastRow = Math.min(sheet.getLastRowNum(), 2000);
 
             for (int r = 1; r <= lastRow; r++) {
                 Row row = sheet.getRow(r);

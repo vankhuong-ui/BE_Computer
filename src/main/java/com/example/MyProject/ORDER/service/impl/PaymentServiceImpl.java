@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.text.NumberFormat;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -240,11 +241,21 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     public PaymentResponse processSePayWebhook(SePayWebhookRequest webhookRequest, String authHeader) {
         String expectedApiKey = sePayConfig.getWebhookApiKey();
-        if (expectedApiKey != null && !expectedApiKey.isBlank()) {
-            String expectedHeader = "Apikey " + expectedApiKey.trim();
-            if (authHeader == null || (!authHeader.trim().equals(expectedHeader) && !authHeader.trim().equals(expectedApiKey.trim()))) {
-                throw new SecurityException("Invalid SePay Webhook API Key");
-            }
+        if (expectedApiKey == null || expectedApiKey.isBlank()) {
+            throw new SecurityException("SePay Webhook API Key chưa được cấu hình trên máy chủ");
+        }
+        String trimmedKey = expectedApiKey.trim();
+        String expectedHeader = "Apikey " + trimmedKey;
+        String provided = authHeader != null ? authHeader.trim() : "";
+        boolean headerMatch = MessageDigest.isEqual(
+                provided.getBytes(StandardCharsets.UTF_8),
+                expectedHeader.getBytes(StandardCharsets.UTF_8)
+        ) || MessageDigest.isEqual(
+                provided.getBytes(StandardCharsets.UTF_8),
+                trimmedKey.getBytes(StandardCharsets.UTF_8)
+        );
+        if (!headerMatch) {
+            throw new SecurityException("Invalid SePay Webhook API Key");
         }
 
         if (webhookRequest == null) {

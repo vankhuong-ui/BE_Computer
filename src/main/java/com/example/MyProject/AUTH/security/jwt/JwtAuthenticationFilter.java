@@ -90,10 +90,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             .loadUserByUsername(username);
 
             // ==========================================
-            // KIỂM TRA JWT
+            // KIỂM TRA JWT & TRẠNG THÁI KÍCH HOẠT TÀI KHOẢN
             // ==========================================
 
-            if (jwtService.validateToken(
+            if (userDetails.isEnabled() && jwtService.validateToken(
                     jwt,
                     userDetails
             )) {

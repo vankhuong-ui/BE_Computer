@@ -95,6 +95,13 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
             account = accountRepository.save(account);
 
         } else {
+            if (!account.isEnabled()) {
+                String baseUrl = frontendUrl.endsWith("/")
+                        ? frontendUrl.substring(0, frontendUrl.length() - 1)
+                        : frontendUrl;
+                response.sendRedirect(baseUrl + "/dang-nhap.html?error=account_disabled");
+                return;
+            }
 
             // Nếu account tồn tại nhưng chưa có Google ID
             if (account.getGoogleid() == null

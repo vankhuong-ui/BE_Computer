@@ -147,13 +147,23 @@ public class AccountServiceImpl implements AccountService {
 
     @Override
     public AuthSessionResult authenticateAndCreateSession(LoginRequest loginRequest) {
+        String normEmail = loginRequest != null && loginRequest.gmail() != null
+                ? loginRequest.gmail().trim().toLowerCase()
+                : "";
+        if (!normEmail.isEmpty() && !rateLimiterService.allowRequest("login:" + normEmail, 8, Duration.ofMinutes(5))) {
+            throw new BusinessException("Quá nhiều lần thử đăng nhập liên tiếp. Vui lòng đợi 5 phút rồi thử lại.");
+        }
+
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
-                        loginRequest.gmail(),
-                        loginRequest.password()
+                        normEmail,
+                        loginRequest != null ? loginRequest.password() : ""
                 )
         );
         Account account = (Account) authentication.getPrincipal();
+        if (!account.isEnabled()) {
+            throw new BadCredentialsException("Tài khoản chưa kích hoạt hoặc đã bị khóa");
+        }
         RefreshToken refreshToken = refreshTokenService.createRefreshToken(account.getId());
         log.debug("Account login success: accountId={}", account.getId());
         return new AuthSessionResult(accountMapper.toResponse(account), refreshToken.getToken());
@@ -171,6 +181,12 @@ public class AccountServiceImpl implements AccountService {
         }
         RefreshToken verifiedToken = refreshTokenService.verifyExpiration(refreshToken);
         Account account = verifiedToken.getAccount();
+        if (account == null || !account.isEnabled()) {
+            if (account != null) {
+                refreshTokenService.revokeAllAcoountToken(account.getId());
+            }
+            throw new BadCredentialsException("Tài khoản đã bị vô hiệu hóa");
+        }
         String newAccessToken = jwtService.generateToken(account);
         return Map.of("accessToken", newAccessToken);
     }
