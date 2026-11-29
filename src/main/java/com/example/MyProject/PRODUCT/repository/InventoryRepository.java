@@ -25,6 +25,10 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
     @Query("SELECT i FROM Inventory i JOIN FETCH i.products JOIN FETCH i.branch WHERE i.products.id IN :productIds")
     List<Inventory> findByProducts_IdIn(@Param("productIds") List<Long> productIds);
 
+    @Query("SELECT i.products.id, i.soluong, b.id, b.city FROM Inventory i JOIN i.branch b " +
+            "WHERE i.products.id IN :productIds AND b.active = true")
+    List<Object[]> findActiveStockSummaryByProductIds(@Param("productIds") List<Long> productIds);
+
     List<Inventory> findByBranch_Id(Long branchId);
 
     List<Inventory> findByBranch_IdIn(List<Long> branchIds);

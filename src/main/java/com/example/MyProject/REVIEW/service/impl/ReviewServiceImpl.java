@@ -10,6 +10,7 @@ import com.example.MyProject.REVIEW.dto.review.ReviewResponse;
 import com.example.MyProject.REVIEW.entity.Review;
 import com.example.MyProject.REVIEW.mapper.ReviewMapper;
 import com.example.MyProject.REVIEW.repository.ReviewRepository;
+import com.example.MyProject.REVIEW.service.ReviewModerationGuard;
 import com.example.MyProject.REVIEW.service.ReviewService;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
@@ -27,10 +28,13 @@ public class ReviewServiceImpl implements ReviewService {
     private final OrdersService ordersService;
     private final ProductService productService;
     private final ReviewMapper reviewMapper;
+    private final ReviewModerationGuard reviewModerationGuard;
 
     @Transactional
     @Override
     public void createReview(CreateReviewRequest request) {
+        String cleanComment = reviewModerationGuard.validateAndSanitize(request.comment());
+
         Account account = (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
 
         Orders order = ordersService.requireOwnedOrderWithDetails(request.orderId(), account.getId());
@@ -52,6 +56,7 @@ public class ReviewServiceImpl implements ReviewService {
         }
 
         Review review = reviewMapper.toEntity(request);
+        review.setComment(cleanComment);
         review.setOrder(order);
         review.setProduct(product);
 
@@ -68,5 +73,14 @@ public class ReviewServiceImpl implements ReviewService {
     @Transactional(readOnly = true)
     public boolean isReviewed(Long orderId, Long productId) {
         return reviewRepository.existsByOrderIdAndProductId(orderId, productId);
+    }
+
+    @Override
+    @Transactional
+    public void deleteReviewByAdmin(Long reviewId) {
+        if (reviewId == null || !reviewRepository.existsById(reviewId)) {
+            throw new BusinessException("Đánh giá không tồn tại hoặc đã bị xóa");
+        }
+        reviewRepository.deleteById(reviewId);
     }
 }

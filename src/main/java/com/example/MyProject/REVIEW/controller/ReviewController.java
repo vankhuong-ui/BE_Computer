@@ -47,4 +47,12 @@ public class ReviewController extends BaseController {
         boolean reviewed = reviewService.isReviewed(orderId, productId);
         return successDataResponse("Check review status", reviewed);
     }
+
+    // 4. Quản trị viên xóa đánh giá vi phạm
+    @DeleteMapping("/admin/{id}")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
+    public ApiResponse<String> deleteReviewByAdmin(@PathVariable("id") Long id) {
+        reviewService.deleteReviewByAdmin(id);
+        return successResponse("Đã xóa đánh giá thành công!");
+    }
 }

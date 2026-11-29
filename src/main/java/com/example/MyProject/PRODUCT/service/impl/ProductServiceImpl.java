@@ -21,6 +21,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -133,68 +134,41 @@ public class ProductServiceImpl implements ProductService {
             int page,
             int size
     ) {
-        List<Products> all = productRepository.findAllWithBrandAndCategory();
         String normGroup = (groupType != null && !groupType.isBlank()) ? groupType.trim().toUpperCase() : null;
-        String normKw = (keyword != null && !keyword.isBlank()) ? keyword.trim().toLowerCase() : null;
-
-        List<Products> matched = all.stream().filter(p -> {
-            if (categoryId != null) {
-                if (p.getCategories() == null || !categoryId.equals(p.getCategories().getId())) return false;
-            }
-            if (brandId != null) {
-                if (p.getBrands() == null || !brandId.equals(p.getBrands().getId())) return false;
-            }
-            if (normGroup != null && !"ALL".equals(normGroup)) {
-                String pGroup = (p.getCategories() != null && p.getCategories().getGroupType() != null)
-                        ? p.getCategories().getGroupType().toUpperCase()
-                        : "LAPTOP";
-                if (!normGroup.equals(pGroup)) return false;
-            }
-            if (minPrice != null && (p.getPrice() == null || p.getPrice().compareTo(minPrice) < 0)) {
-                return false;
-            }
-            if (maxPrice != null && (p.getPrice() == null || p.getPrice().compareTo(maxPrice) > 0)) {
-                return false;
-            }
-            if (normKw != null) {
-                String hay = ((p.getNameProduct() != null ? p.getNameProduct() : "") + " " +
-                        (p.getSpecs() != null ? p.getSpecs() : "") + " " +
-                        (p.getBrands() != null && p.getBrands().getNameBrands() != null ? p.getBrands().getNameBrands() : "") + " " +
-                        (p.getCategories() != null && p.getCategories().getNameCategories() != null ? p.getCategories().getNameCategories() : "")
-                ).toLowerCase();
-                if (!hay.contains(normKw)) return false;
-            }
-            return true;
-        }).toList();
-
-        List<ResponseProduct> enriched = enrichProductList(matched, branchId, city);
-
-        if (Boolean.TRUE.equals(inStockOnly)) {
-            enriched = enriched.stream()
-                    .filter(rp -> (rp.locationStock() != null ? rp.locationStock() : 0) > 0)
-                    .toList();
+        if ("ALL".equals(normGroup)) {
+            normGroup = null;
         }
-
-        List<ResponseProduct> sorted = new ArrayList<>(enriched);
-        String sm = sortMode != null ? sortMode.trim().toLowerCase() : "newest";
-        switch (sm) {
-            case "price_asc" -> sorted.sort(Comparator.comparing(ResponseProduct::price, Comparator.nullsLast(Comparator.naturalOrder())));
-            case "price_desc" -> sorted.sort(Comparator.comparing(ResponseProduct::price, Comparator.nullsLast(Comparator.reverseOrder())));
-            case "featured", "bestselling" -> sorted.sort(
-                    Comparator.comparing((ResponseProduct r) -> r.locationStock() != null && r.locationStock() > 0 ? 1 : 0).reversed()
-                            .thenComparing(r -> r.totalStock() != null ? r.totalStock() : 0, Comparator.reverseOrder())
-                            .thenComparing(ResponseProduct::id, Comparator.nullsLast(Comparator.reverseOrder()))
-            );
-            default -> sorted.sort(Comparator.comparing(ResponseProduct::id, Comparator.nullsLast(Comparator.reverseOrder())));
-        }
+        String keywordPattern = (keyword != null && !keyword.isBlank())
+                ? "%" + keyword.trim().toLowerCase() + "%"
+                : null;
+        String normCity = (branchId == null && city != null && !city.isBlank())
+                ? city.trim().toLowerCase()
+                : null;
+        boolean stockFilter = Boolean.TRUE.equals(inStockOnly);
 
         int safePage = Math.max(0, page);
-        int safeSize = Math.max(1, size);
-        int start = safePage * safeSize;
-        int end = Math.min(start + safeSize, sorted.size());
-        List<ResponseProduct> pageContent = start < sorted.size() ? sorted.subList(start, end) : List.of();
+        int safeSize = Math.max(1, Math.min(size, 100));
+        String sm = sortMode != null ? sortMode.trim().toLowerCase() : "newest";
 
-        return new PageImpl<>(pageContent, PageRequest.of(safePage, safeSize), sorted.size());
+        Page<Products> productPage;
+        if ("featured".equals(sm) || "bestselling".equals(sm)) {
+            productPage = productRepository.filterCatalogFeaturedPage(
+                    normGroup, categoryId, brandId, keywordPattern, minPrice, maxPrice,
+                    branchId, normCity, stockFilter, PageRequest.of(safePage, safeSize)
+            );
+        } else {
+            Sort sort = switch (sm) {
+                case "price_asc" -> Sort.by(Sort.Order.asc("price").nullsLast(), Sort.Order.desc("id"));
+                case "price_desc" -> Sort.by(Sort.Order.desc("price").nullsLast(), Sort.Order.desc("id"));
+                default -> Sort.by(Sort.Order.desc("id"));
+            };
+            productPage = productRepository.filterCatalogPage(
+                    normGroup, categoryId, brandId, keywordPattern, minPrice, maxPrice,
+                    branchId, normCity, stockFilter, PageRequest.of(safePage, safeSize, sort)
+            );
+        }
+
+        return enrichProductPage(productPage, branchId, city);
     }
 
     @Override
@@ -222,7 +196,11 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional(readOnly = true)
     public ResponseProduct Showonly(Long id) {
-        Products p = requireProductById(id);
+        if (id == null) {
+            throw new BusinessException("Mã sản phẩm không được để trống");
+        }
+        Products p = productRepository.findByIdWithBrandAndCategory(id)
+                .orElseThrow(() -> new BusinessException("Sản phẩm không tồn tại: #" + id));
         return enrichProductList(List.of(p), null, null).get(0);
     }
 
@@ -272,40 +250,38 @@ public class ProductServiceImpl implements ProductService {
     private List<ResponseProduct> enrichProductList(List<Products> products, Long branchId, String city) {
         if (products.isEmpty()) return List.of();
         List<Long> pIds = products.stream().map(Products::getId).filter(Objects::nonNull).toList();
-        List<Inventory> allInv = pIds.isEmpty() ? List.of() : inventoryRepository.findByProducts_IdIn(pIds);
-
-        Map<Long, List<Inventory>> invByProduct = new HashMap<>();
-        for (Inventory inv : allInv) {
-            if (inv.getProducts() == null || inv.getProducts().getId() == null) continue;
-            if (inv.getBranch() != null && !inv.getBranch().isActive()) continue;
-            invByProduct.computeIfAbsent(inv.getProducts().getId(), k -> new ArrayList<>()).add(inv);
-        }
+        List<Object[]> stockRows = pIds.isEmpty() ? List.of() : inventoryRepository.findActiveStockSummaryByProductIds(pIds);
 
         boolean filterByBranch = branchId != null;
         boolean filterByCity = !filterByBranch && city != null && !city.isBlank();
+        String trimmedCity = filterByCity ? city.trim() : null;
+
+        Map<Long, int[]> stockStatsByProduct = new HashMap<>();
+        for (Object[] row : stockRows) {
+            if (row == null || row.length < 4 || row[0] == null) continue;
+            Long pid = ((Number) row[0]).longValue();
+            int q = row[1] != null ? Math.max(0, ((Number) row[1]).intValue()) : 0;
+            Long rowBranchId = row[2] != null ? ((Number) row[2]).longValue() : null;
+            String rowCity = row[3] != null ? row[3].toString() : null;
+
+            int[] stats = stockStatsByProduct.computeIfAbsent(pid, k -> new int[3]);
+            stats[0] += q; // totalStock
+            if (q > 0) stats[2]++; // availBranches
+            if (filterByBranch && branchId.equals(rowBranchId)) {
+                stats[1] += q; // locStock
+            } else if (filterByCity && rowCity != null && rowCity.equalsIgnoreCase(trimmedCity)) {
+                stats[1] += q; // locStock
+            }
+        }
 
         List<ResponseProduct> result = new ArrayList<>(products.size());
         for (Products p : products) {
             ResponseProduct base = productMapper.toReponse(p);
-            List<Inventory> pInvs = invByProduct.getOrDefault(p.getId(), List.of());
+            int[] stats = stockStatsByProduct.getOrDefault(p.getId(), new int[3]);
 
-            int totalStock = 0;
-            int locStock = 0;
-            int availBranches = 0;
-
-            for (Inventory inv : pInvs) {
-                int q = Math.max(0, inv.getSoluong());
-                totalStock += q;
-                if (q > 0) availBranches++;
-                if (filterByBranch && inv.getBranch() != null && branchId.equals(inv.getBranch().getId())) {
-                    locStock += q;
-                } else if (filterByCity && inv.getBranch() != null && inv.getBranch().getCity() != null
-                        && inv.getBranch().getCity().equalsIgnoreCase(city.trim())) {
-                    locStock += q;
-                }
-            }
-
-            int effectiveLocStock = (filterByBranch || filterByCity) ? locStock : totalStock;
+            int totalStock = stats[0];
+            int effectiveLocStock = (filterByBranch || filterByCity) ? stats[1] : totalStock;
+            int availBranches = stats[2];
             String groupType = base.groupType() != null && !base.groupType().isBlank() ? base.groupType() : "LAPTOP";
 
             result.add(new ResponseProduct(

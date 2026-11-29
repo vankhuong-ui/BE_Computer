@@ -10,4 +10,5 @@ public interface ReviewService {
     void createReview(CreateReviewRequest request);
     Page<ReviewResponse> getReviewsByProductId(Long productId, Pageable pageable);
     boolean isReviewed(Long orderId, Long productId);
+    void deleteReviewByAdmin(Long reviewId);
 }
