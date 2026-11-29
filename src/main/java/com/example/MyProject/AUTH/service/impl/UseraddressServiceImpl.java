@@ -28,12 +28,40 @@ public class UseraddressServiceImpl implements UseraddressService {
     public void createUseraddress(UseraddressRequest useraddressRequest) {
         Account account = getCurrentAccount();
         List<Useraddresses> useraddressList = useraddressRepository.findByAccountId(account.getId());
+        String normalizedPhone = PhoneValidator.validateAndNormalize(useraddressRequest.phone());
+        String cleanName = useraddressRequest.username() != null ? useraddressRequest.username().trim() : "";
+        String cleanAddr = useraddressRequest.address() != null ? useraddressRequest.address().trim() : "";
+        if (cleanName.isEmpty() || cleanAddr.isEmpty()) {
+            throw new BusinessException("Vui lòng nhập đầy đủ họ tên và địa chỉ nhận hàng");
+        }
+
+        for (Useraddresses existing : useraddressList) {
+            if (cleanAddr.equalsIgnoreCase(existing.getAddress() != null ? existing.getAddress().trim() : "")
+                    && normalizedPhone.equals(existing.getPhone())
+                    && cleanName.equalsIgnoreCase(existing.getUsername() != null ? existing.getUsername().trim() : "")) {
+                if (Boolean.TRUE.equals(useraddressRequest.defaultaddress()) && !Boolean.TRUE.equals(existing.getDefaultaddress())) {
+                    clearDefaultAddresses(useraddressList);
+                    existing.setDefaultaddress(true);
+                    useraddressRepository.save(existing);
+                }
+                return;
+            }
+        }
+
         if (useraddressList.size() >= 5) {
             throw new BusinessException("Mỗi tài khoản chỉ được đăng ký tối đa 5 địa chỉ nhận hàng");
         }
-        String normalizedPhone = PhoneValidator.validateAndNormalize(useraddressRequest.phone());
+
+        boolean shouldBeDefault = Boolean.TRUE.equals(useraddressRequest.defaultaddress()) || useraddressList.isEmpty();
+        if (shouldBeDefault) {
+            clearDefaultAddresses(useraddressList);
+        }
+
         Useraddresses useraddresses = useraddressMapper.toEntity(useraddressRequest);
+        useraddresses.setUsername(cleanName);
+        useraddresses.setAddress(cleanAddr);
         useraddresses.setPhone(normalizedPhone);
+        useraddresses.setDefaultaddress(shouldBeDefault);
         useraddresses.setAccount(account);
         useraddressRepository.save(useraddresses);
     }
@@ -47,11 +75,30 @@ public class UseraddressServiceImpl implements UseraddressService {
         if (useraddressRequest.phone() != null) {
             normalizedPhone = PhoneValidator.validateAndNormalize(useraddressRequest.phone());
         }
+        if (Boolean.TRUE.equals(useraddressRequest.defaultaddress())) {
+            List<Useraddresses> useraddressList = useraddressRepository.findByAccountId(account.getId());
+            clearDefaultAddresses(useraddressList);
+        }
         useraddressMapper.updateUseraddress(useraddressRequest, useraddresses);
+        if (useraddressRequest.username() != null) {
+            useraddresses.setUsername(useraddressRequest.username().trim());
+        }
+        if (useraddressRequest.address() != null) {
+            useraddresses.setAddress(useraddressRequest.address().trim());
+        }
         if (normalizedPhone != null) {
             useraddresses.setPhone(normalizedPhone);
         }
         useraddressRepository.save(useraddresses);
+    }
+
+    private void clearDefaultAddresses(List<Useraddresses> list) {
+        for (Useraddresses item : list) {
+            if (Boolean.TRUE.equals(item.getDefaultaddress())) {
+                item.setDefaultaddress(false);
+                useraddressRepository.save(item);
+            }
+        }
     }
 
     @Override
