@@ -12,11 +12,11 @@ import com.example.MyProject.REVIEW.mapper.ReviewMapper;
 import com.example.MyProject.REVIEW.repository.ReviewRepository;
 import com.example.MyProject.REVIEW.service.ReviewModerationGuard;
 import com.example.MyProject.REVIEW.service.ReviewService;
+import com.example.MyProject.common.SecurityUtils;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,7 +35,7 @@ public class ReviewServiceImpl implements ReviewService {
     public void createReview(CreateReviewRequest request) {
         String cleanComment = reviewModerationGuard.validateAndSanitize(request.comment());
 
-        Account account = (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Account account = SecurityUtils.requireCurrentAccount();
 
         Orders order = ordersService.requireOwnedOrderWithDetails(request.orderId(), account.getId());
 
@@ -72,6 +72,8 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional(readOnly = true)
     public boolean isReviewed(Long orderId, Long productId) {
+        Account account = SecurityUtils.requireCurrentAccount();
+        ordersService.requireOwnedOrderWithDetails(orderId, account.getId());
         return reviewRepository.existsByOrderIdAndProductId(orderId, productId);
     }
 

@@ -10,9 +10,9 @@ import com.example.MyProject.ORDER.service.CartService;
 import com.example.MyProject.ORDER.service.RedisCartService;
 import com.example.MyProject.PRODUCT.entity.Products;
 import com.example.MyProject.PRODUCT.service.ProductService;
+import com.example.MyProject.common.SecurityUtils;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,7 +31,7 @@ public class CartServiceImpl implements CartService {
     private final ProductService productService;
 
     private Account getCurrentAccount() {
-        return (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        return SecurityUtils.requireCurrentAccount();
     }
 
     @Override

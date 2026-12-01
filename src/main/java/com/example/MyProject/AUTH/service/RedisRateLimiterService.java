@@ -10,13 +10,19 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Redis-backed sliding/fixed-window rate limiter and short chatbot conversation history store.
- * Fails open gracefully if Redis is temporarily unavailable.
+ * Redis-backed fixed-window rate limiter and short chatbot conversation history store.
+ * Generic limiter calls fail open; chatbot checks can distinguish denial from Redis unavailability.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class RedisRateLimiterService {
+
+    public enum RateLimitDecision {
+        ALLOWED,
+        LIMITED,
+        UNAVAILABLE
+    }
 
     private static final int MAX_CHAT_HISTORY_TURNS = 6; // 3 user + 3 assistant messages
     private static final Duration CHAT_HISTORY_TTL = Duration.ofMinutes(15);
@@ -24,8 +30,22 @@ public class RedisRateLimiterService {
     private final StringRedisTemplate redisTemplate;
 
     public boolean allowRequest(String bucketKey, int maxRequests, Duration window) {
-        if (bucketKey == null || bucketKey.isBlank() || maxRequests <= 0) {
-            return true;
+        return checkRequest(bucketKey, maxRequests, window, false) != RateLimitDecision.LIMITED;
+    }
+
+    public boolean allowRequestFailClosed(String bucketKey, int maxRequests, Duration window) {
+        return checkRequest(bucketKey, maxRequests, window, true) == RateLimitDecision.ALLOWED;
+    }
+
+    public RateLimitDecision checkRequest(String bucketKey, int maxRequests, Duration window) {
+        return checkRequest(bucketKey, maxRequests, window, true);
+    }
+
+    private RateLimitDecision checkRequest(
+            String bucketKey, int maxRequests, Duration window, boolean logUnavailableAsWarning) {
+        if (bucketKey == null || bucketKey.isBlank() || maxRequests <= 0
+                || window == null || window.isNegative() || window.isZero()) {
+            return RateLimitDecision.UNAVAILABLE;
         }
         try {
             String key = "rl:" + bucketKey.trim();
@@ -33,10 +53,17 @@ public class RedisRateLimiterService {
             if (count != null && count == 1L) {
                 redisTemplate.expire(key, window);
             }
-            return count == null || count <= maxRequests;
+            if (count == null) {
+                return RateLimitDecision.UNAVAILABLE;
+            }
+            return count <= maxRequests ? RateLimitDecision.ALLOWED : RateLimitDecision.LIMITED;
         } catch (Exception e) {
-            log.debug("Redis rate limiter bypassed due to connection issue: {}", e.getMessage());
-            return true;
+            if (logUnavailableAsWarning) {
+                log.warn("Redis-backed rate limit unavailable");
+            } else {
+                log.debug("Redis rate limiter bypassed due to connection issue: {}", e.getMessage());
+            }
+            return RateLimitDecision.UNAVAILABLE;
         }
     }
 

@@ -122,6 +122,7 @@ public class AccountController extends BaseController {
     }
 
     @PostMapping("/set-gg-password")
+    @PreAuthorize("hasAnyAuthority('USER', 'ADMIN', 'ROLE_USER', 'ROLE_ADMIN')")
     public ApiResponse<String> setGGPassword(
             @RequestBody(required = false) ChangePasswordRequest body,
             @RequestParam(required = false) String password,
@@ -183,6 +184,7 @@ public class AccountController extends BaseController {
     }
 
     @GetMapping("/check-password")
+    @PreAuthorize("hasAnyAuthority('USER', 'ADMIN', 'ROLE_USER', 'ROLE_ADMIN')")
     public ApiResponse<Map<String, Boolean>> checkPasswordExists() {
         boolean hasPassword = accountService.hasPassword();
         return createSuccessWithMessage("Check password success!", Map.of("hasPassword", hasPassword));

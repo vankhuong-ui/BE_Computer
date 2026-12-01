@@ -15,6 +15,7 @@ import com.example.MyProject.ORDER.repository.OrdersRepository;
 import com.example.MyProject.ORDER.repository.PaymentRepository;
 import com.example.MyProject.ORDER.service.OrderNotificationService;
 import com.example.MyProject.ORDER.service.PaymentService;
+import com.example.MyProject.common.SecurityUtils;
 import com.example.MyProject.common.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -22,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -88,7 +88,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     public String createVNPayPayment(Long orderId, HttpServletRequest request) {
-        Account account = (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Account account = SecurityUtils.requireCurrentAccount();
 
         Orders order = ordersRepository.findByIdAndUseraddressesAccountId(orderId, account.getId())
                 .orElseThrow(() -> new BusinessException("Đơn hàng không tồn tại hoặc không thuộc tài khoản của bạn"));
@@ -200,7 +200,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Transactional(readOnly = true)
     @Override
     public SePayPaymentInfoResponse createSePayPayment(Long orderId) {
-        Account account = (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Account account = SecurityUtils.requireCurrentAccount();
 
         Orders order = ordersRepository.findByIdAndUseraddressesAccountId(orderId, account.getId())
                 .orElseThrow(() -> new BusinessException("Đơn hàng không tồn tại hoặc không thuộc tài khoản của bạn"));
@@ -324,7 +324,12 @@ public class PaymentServiceImpl implements PaymentService {
         PaymentResponse response = paymentMapper.toResponse(savedPayment);
 
         try {
-            messagingTemplate.convertAndSend("/topic/payment/" + order.getId(), response);
+            Object signalPayload = Map.of(
+                    "event", "PAYMENT_UPDATED",
+                    "orderId", order.getId(),
+                    "status", savedPayment.getStatus()
+            );
+            messagingTemplate.convertAndSend("/topic/payment/" + order.getId(), signalPayload);
         } catch (Exception ignored) {
         }
 
@@ -361,7 +366,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Transactional(readOnly = true)
     @Override
     public PaymentResponse getLatestPaymentByOrderId(Long orderId) {
-        Account account = (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Account account = SecurityUtils.requireCurrentAccount();
         if (!"ADMIN".equalsIgnoreCase(account.getRole()) && !"ROLE_ADMIN".equalsIgnoreCase(account.getRole())) {
             ordersRepository.findByIdAndUseraddressesAccountId(orderId, account.getId())
                     .orElseThrow(() -> new BusinessException("Đơn hàng không tồn tại hoặc không thuộc tài khoản của bạn"));

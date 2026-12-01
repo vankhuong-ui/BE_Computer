@@ -62,6 +62,7 @@ public class CartController extends BaseController {
 
     // Xem Cart của mình
     @GetMapping("/my-cart")
+    @PreAuthorize("hasAnyRole('USER')")
     public ApiResponse<List<CartResponse>> showCart() {
 
         return successDataResponse(

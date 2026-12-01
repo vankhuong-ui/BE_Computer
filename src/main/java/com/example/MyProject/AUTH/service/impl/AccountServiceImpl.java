@@ -12,6 +12,7 @@ import com.example.MyProject.AUTH.security.service.EmailVerificationService;
 import com.example.MyProject.AUTH.security.service.RefreshTokenService;
 import com.example.MyProject.AUTH.service.AccountService;
 import com.example.MyProject.AUTH.service.RedisRateLimiterService;
+import com.example.MyProject.common.SecurityUtils;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,9 +26,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -49,6 +52,8 @@ public class AccountServiceImpl implements AccountService {
     @Override
     public void create(AccountRequest rq) {
         Account ac = accountMapper.toEntity(rq);
+        ac.setId(null);
+        ac.setGoogleid(null);
         if (accountRepository.existsBygmail(ac.getGmail())) {
             throw new BusinessException("Tài khoản đã tồn tại");
         }
@@ -59,11 +64,43 @@ public class AccountServiceImpl implements AccountService {
     }
 
     @Override
+    @Transactional
     public void changeAccountStatus(Long id, Boolean enabled) {
+        if (enabled == null) {
+            throw new BusinessException("Trạng thái tài khoản không hợp lệ");
+        }
         Account account = accountRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy tài khoản"));
+
+        if (!enabled && Boolean.TRUE.equals(account.getEnabled()) && isAdminRole(account.getRole())) {
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            if (authentication != null && authentication.isAuthenticated()
+                    && account.getGmail() != null
+                    && account.getGmail().equalsIgnoreCase(authentication.getName())) {
+                throw new BusinessException("Không thể tự vô hiệu hóa tài khoản quản trị đang đăng nhập");
+            }
+
+            long activeAdminCount = accountRepository
+                    .findByEnabledTrueAndRoleContainingIgnoreCaseOrderByIdAsc("ADMIN")
+                    .stream()
+                    .filter(activeAdmin -> isAdminRole(activeAdmin.getRole()))
+                    .count();
+            if (activeAdminCount <= 1) {
+                throw new BusinessException("Không thể vô hiệu hóa quản trị viên cuối cùng");
+            }
+        }
+
         account.setEnabled(enabled);
         accountRepository.save(account);
+    }
+
+    private boolean isAdminRole(String role) {
+        if (role == null || role.isBlank()) {
+            return false;
+        }
+        return Arrays.stream(role.split(","))
+                .map(String::trim)
+                .anyMatch(value -> value.equalsIgnoreCase("ADMIN") || value.equalsIgnoreCase("ROLE_ADMIN"));
     }
 
     @Override
@@ -87,10 +124,8 @@ public class AccountServiceImpl implements AccountService {
 
     @Override
     public void setGGPassword(String password, String newPassword) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        String gmail = authentication.getName();
-
-        Account account = accountRepository.findBygmail(gmail)
+        Account current = SecurityUtils.requireCurrentAccount();
+        Account account = accountRepository.findById(current.getId())
                 .orElseThrow(() -> new BusinessException("Tài khoản không tồn tại"));
         if (account.getPassword() == null || account.getPassword().isEmpty()) {
             account.setPassword(passwordEncoder.encode(newPassword));
@@ -139,7 +174,7 @@ public class AccountServiceImpl implements AccountService {
 
     @Override
     public boolean hasPassword() {
-        Account account = (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Account account = SecurityUtils.requireCurrentAccount();
         Account fullAccount = accountRepository.findById(account.getId())
                 .orElseThrow(() -> new BusinessException("Tài khoản không tồn tại"));
         return fullAccount.getPassword() != null && !fullAccount.getPassword().isEmpty();

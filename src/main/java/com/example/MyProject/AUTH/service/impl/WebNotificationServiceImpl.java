@@ -7,13 +7,13 @@ import com.example.MyProject.AUTH.entity.WebNotification;
 import com.example.MyProject.AUTH.repository.AccountRepository;
 import com.example.MyProject.AUTH.repository.WebNotificationRepository;
 import com.example.MyProject.AUTH.service.WebNotificationService;
+import com.example.MyProject.common.SecurityUtils;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -169,10 +169,6 @@ public class WebNotificationServiceImpl implements WebNotificationService {
     }
 
     private Account requireCurrentAccount() {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !(auth.getPrincipal() instanceof Account account)) {
-            throw new BusinessException("Vui lòng đăng nhập để xem thông báo");
-        }
-        return account;
+        return SecurityUtils.requireCurrentAccount();
     }
 }

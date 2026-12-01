@@ -3,9 +3,8 @@ package com.example.MyProject.AUTH.dto.auth.request;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import jakarta.validation.constraints.Pattern;
+
 public record AccountRequest(
-        Long id,
         @NotBlank(message = "Name tài khoản không được để trống")
         String accountname,
         @Email(message = "Email không đúng định dạng")

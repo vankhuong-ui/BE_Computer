@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
@@ -171,6 +172,11 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
                         + "&gmail=" + encodedEmail
                         + "&accountname=" + encodedName
                         + "&role=" + (account.getRole() != null ? account.getRole() : "USER");
+
+        if (request.getSession(false) != null) {
+            request.getSession(false).invalidate();
+        }
+        SecurityContextHolder.clearContext();
 
         response.sendRedirect(redirectUrl);
     }

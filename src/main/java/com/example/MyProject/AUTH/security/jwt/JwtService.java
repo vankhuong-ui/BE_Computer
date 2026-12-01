@@ -14,6 +14,7 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 
 @Service
@@ -72,10 +73,17 @@ public class JwtService {
                 .getBody();
     }
 
-    // Check token expire
+    // Check token expire & cross-verify Account ID claim against DB Account
     public Boolean validateToken(String token, UserDetails userDetails) {
         final String username = extractUsername(token);
-        return (username.equals(userDetails.getUsername()) && !isTokenExpired(token));
+        if (username == null || !username.equalsIgnoreCase(userDetails.getUsername()) || isTokenExpired(token)) {
+            return false;
+        }
+        if (userDetails instanceof Account account && account.getId() != null) {
+            Long tokenAccountId = getIdfromJWT(token);
+            return Objects.equals(tokenAccountId, account.getId());
+        }
+        return true;
     }
 
     private Boolean isTokenExpired(String token) {
