@@ -6,15 +6,17 @@ import com.example.MyProject.PRODUCT.entity.Branch;
 import com.example.MyProject.PRODUCT.entity.Brands;
 import com.example.MyProject.PRODUCT.entity.Categories;
 import com.example.MyProject.PRODUCT.entity.Inventory;
+import com.example.MyProject.PRODUCT.entity.ProductImage;
 import com.example.MyProject.PRODUCT.entity.Products;
-import com.example.MyProject.PRODUCT.repository.BranchRepository;
 import com.example.MyProject.PRODUCT.repository.BrandsRepository;
 import com.example.MyProject.PRODUCT.repository.CategoriesRepository;
 import com.example.MyProject.PRODUCT.repository.InventoryRepository;
+import com.example.MyProject.PRODUCT.repository.ProductImageRepository;
 import com.example.MyProject.PRODUCT.repository.ProductRepository;
+import com.example.MyProject.PRODUCT.service.BranchService;
 import com.example.MyProject.PRODUCT.service.ProductExcelService;
 import com.example.MyProject.common.exception.BusinessException;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -45,12 +47,8 @@ import java.util.Optional;
 import java.util.Set;
 
 @Service
-@RequiredArgsConstructor
 public class ProductExcelServiceImpl implements ProductExcelService {
 
-    private static final String BRANCH_HN = "HN-THAIHA";
-    private static final String BRANCH_HCM = "HCM-QUAN10";
-    private static final String BRANCH_DN = "DN-HAICHAU";
     private static final Set<String> VALID_GROUPS = Set.of("LAPTOP", "PC", "ACCESSORY");
 
     private static final String[] HEADERS = {
@@ -60,23 +58,50 @@ public class ProductExcelServiceImpl implements ProductExcelService {
             "Danh mục (*)",
             "Nhóm (LAPTOP|PC|ACCESSORY)",
             "Giá bán VNĐ (*)",
-            "Thông số kỹ thuật",
-            "Link ảnh URL",
+            "Bảo hành (tháng)",
+            "Thông số kỹ thuật (Nhãn: Giá trị | ...)",
+            "Danh sách ảnh (cách nhau dấu |)",
             "Mô tả chi tiết",
-            "Tồn kho HN (HN-THAIHA)",
-            "Tồn kho HCM (HCM-QUAN10)",
-            "Tồn kho ĐN (DN-HAICHAU)"
+            "Số lượng tồn kho"
     };
 
     private static final int[] COL_WIDTHS = {
-            30, 42, 16, 26, 22, 18, 48, 38, 45, 20, 22, 20
+            30, 42, 16, 26, 22, 18, 16, 50, 45, 45, 18
     };
 
     private final ProductRepository productRepository;
     private final BrandsRepository brandsRepository;
     private final CategoriesRepository categoriesRepository;
-    private final BranchRepository branchRepository;
     private final InventoryRepository inventoryRepository;
+    private final ProductImageRepository productImageRepository;
+    private final BranchService branchService;
+
+    @Autowired
+    public ProductExcelServiceImpl(
+            ProductRepository productRepository,
+            BrandsRepository brandsRepository,
+            CategoriesRepository categoriesRepository,
+            InventoryRepository inventoryRepository,
+            ProductImageRepository productImageRepository,
+            BranchService branchService
+    ) {
+        this.productRepository = productRepository;
+        this.brandsRepository = brandsRepository;
+        this.categoriesRepository = categoriesRepository;
+        this.inventoryRepository = inventoryRepository;
+        this.productImageRepository = productImageRepository;
+        this.branchService = branchService;
+    }
+
+    public ProductExcelServiceImpl(
+            ProductRepository productRepository,
+            BrandsRepository brandsRepository,
+            CategoriesRepository categoriesRepository,
+            InventoryRepository inventoryRepository,
+            ProductImageRepository productImageRepository
+    ) {
+        this(productRepository, brandsRepository, categoriesRepository, inventoryRepository, productImageRepository, null);
+    }
 
     @Override
     public byte[] generateTemplateWorkbook() {
@@ -91,10 +116,11 @@ public class ProductExcelServiceImpl implements ProductExcelService {
                     "Laptop Văn phòng & Doanh nhân",
                     "LAPTOP",
                     17990000L,
-                    "CPU: Intel Core i5-13420H | RAM: 16GB DDR4 | SSD: 512GB NVMe | Màn hình: 14 inch FHD+ IPS",
+                    24,
+                    "CPU: Intel Core i5-13420H | RAM: 16GB DDR4 | Ổ cứng: 512GB SSD NVMe | Màn hình: 14 inch FHD+ IPS",
                     "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=700&q=80",
                     "Dòng ThinkPad bền bỉ đạt chuẩn quân đội, bàn phím gõ êm tối ưu cho kỹ sư và văn phòng.",
-                    6, 5, 3
+                    14
             );
             addSampleRow(sheet, 2,
                     "man-hinh-asus-proart-pa278qv-27-2k",
@@ -103,22 +129,24 @@ public class ProductExcelServiceImpl implements ProductExcelService {
                     "Màn hình máy tính",
                     "PC",
                     6890000L,
-                    "Kích thước: 27 inch WQHD 2K | IPS 100% sRGB Calman Verified | Cổng DisplayPort, HDMI, USB Hub",
+                    36,
+                    "Kích thước: 27 inch WQHD 2K | Tấm nền: IPS 100% sRGB | Tần số quét: 75Hz | Kết nối: DisplayPort, HDMI, USB Hub",
                     "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=700&q=80",
                     "Màn hình chuẩn màu chuyên dụng cho thiết kế đồ họa và chỉnh sửa ảnh/video.",
-                    4, 4, 2
+                    10
             );
             addSampleRow(sheet, 3,
                     "tai-nghe-gaming-logitech-g435-lightspeed",
                     "Tai Nghe Không Dây Logitech G435 Lightspeed Bluetooth",
                     "Logitech",
-                    "Tai nghe máy tính",
+                    "Tai nghe & Phụ kiện",
                     "ACCESSORY",
                     1390000L,
-                    "Kết nối: Lightspeed USB & Bluetooth | Trọng lượng siêu nhẹ 165g | Pin 18 giờ",
+                    12,
+                    "Kết nối: Lightspeed USB & Bluetooth | Trọng lượng: 165g | Thời lượng pin: 18 giờ",
                     "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&q=80",
                     "Tai nghe chụp tai không dây siêu nhẹ hỗ trợ cả PC, Mac và điện thoại.",
-                    10, 8, 5
+                    20
             );
 
             Sheet guide = wb.createSheet("HuongDan");
@@ -126,10 +154,10 @@ public class ProductExcelServiceImpl implements ProductExcelService {
             String[] lines = {
                     "HƯỚNG DẪN NHẬP DỮ LIỆU SẢN PHẨM & TỒN KHO HÀNG LOẠT (HK COMPUTER)",
                     "1. Các cột có dấu (*) là bắt buộc: Tên sản phẩm, Thương hiệu, Danh mục, Giá bán VNĐ (> 0).",
-                    "2. Cột Slug: Nếu để trống, hệ thống tự động sinh từ Tên sản phẩm. Nếu trùng Slug hoặc Tên sản phẩm đã có, hệ thống sẽ CẬP NHẬT (Upsert) thay vì tạo trùng.",
+                    "2. Cột Slug: Nếu để trống, hệ thống tự động sinh từ Tên sản phẩm. Nếu trùng Slug hoặc Tên sản phẩm đã có, hệ thống sẽ CẬP NHẬT (Upsert).",
                     "3. Thương hiệu & Danh mục: Nếu tên chưa tồn tại trong hệ thống, hệ thống sẽ tự động tạo mới.",
-                    "4. Cột Nhóm: Nhập LAPTOP, PC hoặc ACCESSORY (nếu để trống sẽ tự suy luận theo tên danh mục).",
-                    "5. Tồn kho 3 chi nhánh (HN, HCM, ĐN): Nhập số nguyên >= 0 để cập nhật tồn kho tương ứng; để trống nếu không muốn thay đổi tồn kho cơ sở đó."
+                    "4. Cột Danh sách ảnh: Có thể nhập 1 hoặc nhiều đường dẫn ảnh ngăn cách bởi dấu gạch đứng | (ảnh đầu tiên là ảnh đại diện).",
+                    "5. Số lượng tồn kho: Nhập số nguyên >= 0 để cập nhật kho trung tâm HK COMPUTER."
             };
             for (int i = 0; i < lines.length; i++) {
                 Row r = guide.createRow(i);
@@ -162,12 +190,20 @@ public class ProductExcelServiceImpl implements ProductExcelService {
 
         List<Long> pIds = filtered.stream().map(Products::getId).toList();
         List<Inventory> inventories = pIds.isEmpty() ? List.of() : inventoryRepository.findByProducts_IdIn(pIds);
+        List<ProductImage> productImages = pIds.isEmpty() ? List.of() : productImageRepository.findByProduct_IdInOrderBySortOrderAscIdAsc(pIds);
 
-        Map<String, Integer> stockByProdAndBranchCode = new HashMap<>();
+        Map<Long, Integer> stockByProduct = new HashMap<>();
         for (Inventory inv : inventories) {
-            if (inv.getProducts() == null || inv.getBranch() == null || inv.getBranch().getCode() == null) continue;
-            String key = inv.getProducts().getId() + ":" + inv.getBranch().getCode().toUpperCase(Locale.ROOT);
-            stockByProdAndBranchCode.put(key, Math.max(0, inv.getSoluong()));
+            if (inv.getProducts() != null && inv.getProducts().getId() != null) {
+                stockByProduct.merge(inv.getProducts().getId(), Math.max(0, inv.getSoluong()), Integer::sum);
+            }
+        }
+
+        Map<Long, List<String>> imagesByProduct = new HashMap<>();
+        for (ProductImage pi : productImages) {
+            if (pi.getProduct() != null && pi.getProduct().getId() != null && pi.getImageUrl() != null && !pi.getImageUrl().isBlank()) {
+                imagesByProduct.computeIfAbsent(pi.getProduct().getId(), k -> new ArrayList<>()).add(pi.getImageUrl().trim());
+            }
         }
 
         try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -182,6 +218,10 @@ public class ProductExcelServiceImpl implements ProductExcelService {
                 String gType = (p.getCategories() != null && p.getCategories().getGroupType() != null)
                         ? p.getCategories().getGroupType().toUpperCase(Locale.ROOT)
                         : "LAPTOP";
+                List<String> imgs = imagesByProduct.getOrDefault(p.getId(), List.of());
+                String joinedImgs = !imgs.isEmpty()
+                        ? String.join(" | ", imgs)
+                        : (p.getImage() != null ? p.getImage() : "");
 
                 row.createCell(0).setCellValue(p.getSlug() != null ? p.getSlug() : "");
                 row.createCell(1).setCellValue(p.getNameProduct() != null ? p.getNameProduct() : "");
@@ -189,12 +229,11 @@ public class ProductExcelServiceImpl implements ProductExcelService {
                 row.createCell(3).setCellValue(catName != null ? catName : "");
                 row.createCell(4).setCellValue(gType);
                 row.createCell(5).setCellValue(p.getPrice() != null ? p.getPrice().doubleValue() : 0);
-                row.createCell(6).setCellValue(p.getSpecs() != null ? p.getSpecs() : "");
-                row.createCell(7).setCellValue(p.getImage() != null ? p.getImage() : "");
-                row.createCell(8).setCellValue(p.getDescription() != null ? p.getDescription() : "");
-                row.createCell(9).setCellValue(stockByProdAndBranchCode.getOrDefault(p.getId() + ":" + BRANCH_HN, 0));
-                row.createCell(10).setCellValue(stockByProdAndBranchCode.getOrDefault(p.getId() + ":" + BRANCH_HCM, 0));
-                row.createCell(11).setCellValue(stockByProdAndBranchCode.getOrDefault(p.getId() + ":" + BRANCH_DN, 0));
+                row.createCell(6).setCellValue(p.getWarrantyMonths() != null ? p.getWarrantyMonths() : 24);
+                row.createCell(7).setCellValue(p.getSpecs() != null ? p.getSpecs() : "");
+                row.createCell(8).setCellValue(joinedImgs);
+                row.createCell(9).setCellValue(p.getDescription() != null ? p.getDescription() : "");
+                row.createCell(10).setCellValue(stockByProduct.getOrDefault(p.getId(), 0));
             }
 
             wb.write(out);
@@ -213,13 +252,6 @@ public class ProductExcelServiceImpl implements ProductExcelService {
         String filename = file.getOriginalFilename() != null ? file.getOriginalFilename().toLowerCase(Locale.ROOT) : "";
         if (!filename.endsWith(".xlsx")) {
             throw new BusinessException("Định dạng không hỗ trợ. Vui lòng sử dụng file Excel chuẩn (.xlsx).");
-        }
-
-        Map<String, Branch> branchByCode = new HashMap<>();
-        for (Branch b : branchRepository.findAllByOrderByIdAsc()) {
-            if (b.getCode() != null) {
-                branchByCode.put(b.getCode().toUpperCase(Locale.ROOT), b);
-            }
         }
 
         DataFormatter formatter = new DataFormatter();
@@ -250,9 +282,10 @@ public class ProductExcelServiceImpl implements ProductExcelService {
                 String categoryName = readString(row, 3, formatter);
                 String rawGroup = readString(row, 4, formatter);
                 String rawPrice = readString(row, 5, formatter);
-                String specs = readString(row, 6, formatter);
-                String image = readString(row, 7, formatter);
-                String description = readString(row, 8, formatter);
+                String rawWarranty = readString(row, 6, formatter);
+                String specs = readString(row, 7, formatter);
+                String rawImages = readString(row, 8, formatter);
+                String description = readString(row, 9, formatter);
 
                 try {
                     if (nameProduct.isBlank()) {
@@ -271,9 +304,8 @@ public class ProductExcelServiceImpl implements ProductExcelService {
                     }
 
                     String groupType = resolveGroupType(rawGroup, categoryName);
-                    Integer stockHn = parseOptionalStock(row.getCell(9), readString(row, 9, formatter), "Tồn kho HN");
-                    Integer stockHcm = parseOptionalStock(row.getCell(10), readString(row, 10, formatter), "Tồn kho HCM");
-                    Integer stockDn = parseOptionalStock(row.getCell(11), readString(row, 11, formatter), "Tồn kho ĐN");
+                    Integer warrantyMonths = parseOptionalStock(row.getCell(6), rawWarranty, "Bảo hành (tháng)");
+                    Integer stockQty = parseOptionalStock(row.getCell(10), readString(row, 10, formatter), "Số lượng tồn kho");
 
                     Brands brand = resolveOrCreateBrand(brandName);
                     Categories category = resolveOrCreateCategory(categoryName, groupType);
@@ -297,19 +329,34 @@ public class ProductExcelServiceImpl implements ProductExcelService {
                         }
                     }
 
+                    List<String> parsedImages = parsePipeImages(rawImages);
                     entity.setNameProduct(nameProduct);
                     entity.setBrands(brand);
                     entity.setCategories(category);
                     entity.setPrice(price);
+                    entity.setWarrantyMonths(warrantyMonths != null && warrantyMonths > 0
+                            ? warrantyMonths
+                            : ("PC".equals(groupType) ? 36 : ("ACCESSORY".equals(groupType) ? 12 : 24)));
                     if (!specs.isBlank() || isNew) entity.setSpecs(specs);
-                    if (!image.isBlank() || isNew) entity.setImage(image);
+                    if (!parsedImages.isEmpty()) {
+                        entity.setImage(parsedImages.get(0));
+                    } else if (isNew) {
+                        entity.setImage("");
+                    }
                     if (!description.isBlank() || isNew) entity.setDescription(description);
 
                     Products saved = productRepository.save(entity);
-
-                    upsertBranchStock(saved, branchByCode.get(BRANCH_HN), stockHn, isNew);
-                    upsertBranchStock(saved, branchByCode.get(BRANCH_HCM), stockHcm, isNew);
-                    upsertBranchStock(saved, branchByCode.get(BRANCH_DN), stockDn, isNew);
+                    if (!parsedImages.isEmpty()) {
+                        productImageRepository.deleteByProductId(saved.getId());
+                        for (int idx = 0; idx < parsedImages.size(); idx++) {
+                            productImageRepository.save(ProductImage.builder()
+                                    .product(saved)
+                                    .imageUrl(parsedImages.get(idx))
+                                    .sortOrder(idx)
+                                    .build());
+                        }
+                    }
+                    upsertWarehouseStock(saved, stockQty, isNew);
 
                     if (isNew) createdCount++;
                     else updatedCount++;
@@ -330,19 +377,34 @@ public class ProductExcelServiceImpl implements ProductExcelService {
         return new ProductExcelImportResult(totalRows, createdCount, updatedCount, errors.size(), errors);
     }
 
-    private void upsertBranchStock(Products product, Branch branch, Integer stockVal, boolean isNewProduct) {
-        if (branch == null) return;
+    private List<String> parsePipeImages(String rawImages) {
+        if (rawImages == null || rawImages.isBlank()) return List.of();
+        List<String> list = new ArrayList<>();
+        for (String part : rawImages.split("\\|")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty() && !list.contains(trimmed)) {
+                list.add(trimmed);
+            }
+        }
+        return list;
+    }
+
+    private void upsertWarehouseStock(Products product, Integer stockVal, boolean isNewProduct) {
         if (stockVal == null && !isNewProduct) return;
         int safeQty = stockVal != null ? Math.max(0, stockVal) : 0;
 
-        Inventory inv = inventoryRepository.findByProducts_IdAndBranch_Id(product.getId(), branch.getId())
-                .orElseGet(() -> {
-                    Inventory created = new Inventory();
-                    created.setProducts(product);
-                    created.setBranch(branch);
-                    created.setSelled(0);
-                    return created;
-                });
+        Branch primaryBranch = branchService != null ? branchService.getPrimaryBranch() : null;
+        Optional<Inventory> existing = (primaryBranch != null && primaryBranch.getId() != null)
+                ? inventoryRepository.findByProducts_IdAndBranch_Id(product.getId(), primaryBranch.getId())
+                : inventoryRepository.findByProducts_Id(product.getId());
+
+        Inventory inv = existing.orElseGet(() -> {
+            Inventory created = new Inventory();
+            created.setProducts(product);
+            created.setBranch(primaryBranch);
+            created.setSelled(0);
+            return created;
+        });
         inv.setSoluong(safeQty);
         inventoryRepository.save(inv);
     }
@@ -450,7 +512,7 @@ public class ProductExcelServiceImpl implements ProductExcelService {
 
     private void addSampleRow(
             Sheet sheet, int rowIdx, String slug, String name, String brand, String category,
-            String group, long price, String specs, String img, String desc, int hn, int hcm, int dn
+            String group, long price, int warrantyMonths, String specs, String img, String desc, int stock
     ) {
         Row r = sheet.createRow(rowIdx);
         r.createCell(0).setCellValue(slug);
@@ -459,12 +521,11 @@ public class ProductExcelServiceImpl implements ProductExcelService {
         r.createCell(3).setCellValue(category);
         r.createCell(4).setCellValue(group);
         r.createCell(5).setCellValue(price);
-        r.createCell(6).setCellValue(specs);
-        r.createCell(7).setCellValue(img);
-        r.createCell(8).setCellValue(desc);
-        r.createCell(9).setCellValue(hn);
-        r.createCell(10).setCellValue(hcm);
-        r.createCell(11).setCellValue(dn);
+        r.createCell(6).setCellValue(warrantyMonths);
+        r.createCell(7).setCellValue(specs);
+        r.createCell(8).setCellValue(img);
+        r.createCell(9).setCellValue(desc);
+        r.createCell(10).setCellValue(stock);
     }
 
     private static String readString(Row row, int colIdx, DataFormatter formatter) {

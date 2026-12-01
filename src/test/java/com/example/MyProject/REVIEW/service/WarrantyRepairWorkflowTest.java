@@ -4,10 +4,8 @@ import com.example.MyProject.AUTH.entity.Account;
 import com.example.MyProject.ORDER.entity.OrderItem;
 import com.example.MyProject.ORDER.entity.Orders;
 import com.example.MyProject.ORDER.service.OrdersService;
-import com.example.MyProject.PRODUCT.entity.Branch;
 import com.example.MyProject.PRODUCT.entity.Categories;
 import com.example.MyProject.PRODUCT.entity.Products;
-import com.example.MyProject.PRODUCT.service.BranchService;
 import com.example.MyProject.REVIEW.dto.repair.RepairBookingRequest;
 import com.example.MyProject.REVIEW.dto.warranty.WarrantyClaimRequest;
 import com.example.MyProject.REVIEW.entity.RepairBooking;
@@ -52,9 +50,6 @@ class WarrantyRepairWorkflowTest {
 
     @Mock
     private RepairBookingRepository repairBookingRepository;
-
-    @Mock
-    private BranchService branchService;
 
     @InjectMocks
     private WarrantyServiceImpl warrantyService;
@@ -118,10 +113,9 @@ class WarrantyRepairWorkflowTest {
 
     @Test
     void repairBookingRejectsPastAppointment() {
-        when(branchService.requireActiveBranchByCodeOrName("HN-THAIHA")).thenReturn(activeBranch());
         RepairBookingRequest request = repairRequest(
                 "AT_STORE",
-                "HN-THAIHA",
+                null,
                 LocalDate.now().minusDays(1).toString(),
                 "09:00 - 10:00"
         );
@@ -133,16 +127,13 @@ class WarrantyRepairWorkflowTest {
     }
 
     @Test
-    void repairBookingOnlyAcceptsActiveBranchesAndKnownServiceMethods() {
-        when(branchService.requireActiveBranchByCodeOrName("UNKNOWN"))
-                .thenThrow(new BusinessException("Chi nhánh không tồn tại hoặc đã ngừng hoạt động"));
+    void repairBookingValidatesServiceMethodAndHomeAddressRequirement() {
+        assertThatThrownBy(() -> repairBookingService.createBooking(
+                repairRequest("AT_HOME", "  ", LocalDate.now().plusDays(1).toString(), "09:00")
+        )).isInstanceOf(BusinessException.class).hasMessageContaining("địa chỉ");
 
         assertThatThrownBy(() -> repairBookingService.createBooking(
-                repairRequest("AT_STORE", "UNKNOWN", LocalDate.now().plusDays(1).toString(), "09:00")
-        )).isInstanceOf(BusinessException.class).hasMessageContaining("Chi nhánh không tồn tại");
-
-        assertThatThrownBy(() -> repairBookingService.createBooking(
-                repairRequest("INVALID", "HN-THAIHA", LocalDate.now().plusDays(1).toString(), "09:00")
+                repairRequest("INVALID", null, LocalDate.now().plusDays(1).toString(), "09:00")
         )).isInstanceOf(BusinessException.class).hasMessageContaining("Hình thức sửa chữa không hợp lệ");
         verify(repairBookingRepository, never()).save(any());
     }
@@ -159,14 +150,12 @@ class WarrantyRepairWorkflowTest {
     }
 
     @Test
-    void repairBookingStoresNormalizedDateAndCanonicalBranchName() {
-        Branch branch = activeBranch();
-        when(branchService.requireActiveBranchByCodeOrName("hn-thaiha")).thenReturn(branch);
+    void repairBookingStoresNormalizedDateAndTimeRange() {
         when(repairBookingRepository.save(any(RepairBooking.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         RepairBookingRequest request = repairRequest(
                 "AT_STORE",
-                "hn-thaiha",
+                null,
                 LocalDate.now().plusDays(1).toString(),
                 "09:00 – 10:00"
         );
@@ -175,7 +164,7 @@ class WarrantyRepairWorkflowTest {
 
         ArgumentCaptor<RepairBooking> saved = ArgumentCaptor.forClass(RepairBooking.class);
         verify(repairBookingRepository).save(saved.capture());
-        assertThat(saved.getValue().getBranchName()).isEqualTo(branch.getName());
+        assertThat(saved.getValue().getServiceMethod()).isEqualTo("AT_STORE");
         assertThat(saved.getValue().getAppointmentTime()).isEqualTo("09:00 - 10:00");
         assertThat(saved.getValue().getStatus()).isEqualTo("PENDING");
     }
@@ -197,6 +186,7 @@ class WarrantyRepairWorkflowTest {
         product.setId(8L);
         product.setNameProduct("Chuột không dây");
         product.setCategories(category);
+        product.setWarrantyMonths(12);
 
         OrderItem item = new OrderItem();
         item.setProducts(product);
@@ -211,17 +201,9 @@ class WarrantyRepairWorkflowTest {
         return order;
     }
 
-    private Branch activeBranch() {
-        Branch branch = new Branch();
-        branch.setCode("HN-THAIHA");
-        branch.setName("HK COMPUTER - Thái Hà");
-        branch.setActive(true);
-        return branch;
-    }
-
     private RepairBookingRequest repairRequest(
             String method,
-            String branchName,
+            String homeAddress,
             String date,
             String time
     ) {
@@ -230,8 +212,7 @@ class WarrantyRepairWorkflowTest {
                 "0987654321",
                 "customer@example.com",
                 method,
-                branchName,
-                null,
+                homeAddress,
                 "Laptop Dell",
                 "Kiểm tra",
                 "Máy không lên nguồn",

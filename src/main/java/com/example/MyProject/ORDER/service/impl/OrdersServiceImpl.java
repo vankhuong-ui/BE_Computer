@@ -20,6 +20,8 @@ import com.example.MyProject.PRODUCT.entity.Products;
 import com.example.MyProject.PRODUCT.service.BranchService;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
+import com.example.MyProject.common.SecurityUtils;
+import com.example.MyProject.common.StoreConstants;
 import com.example.MyProject.common.exception.BusinessException;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -33,7 +35,6 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +49,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -60,9 +62,9 @@ public class OrdersServiceImpl implements OrdersService {
     private final OrderNotificationService orderNotificationService;
     private final UseraddressService useraddressService;
     private final ProductService productService;
-    private final BranchService branchService;
     private final InventoryService inventoryService;
     private final WebNotificationService webNotificationService;
+    private final BranchService branchService;
 
     @Autowired
     public OrdersServiceImpl(
@@ -73,9 +75,9 @@ public class OrdersServiceImpl implements OrdersService {
             OrderNotificationService orderNotificationService,
             UseraddressService useraddressService,
             ProductService productService,
-            BranchService branchService,
             InventoryService inventoryService,
-            WebNotificationService webNotificationService
+            WebNotificationService webNotificationService,
+            BranchService branchService
     ) {
         this.ordersMapper = ordersMapper;
         this.ordersRepository = ordersRepository;
@@ -84,9 +86,9 @@ public class OrdersServiceImpl implements OrdersService {
         this.orderNotificationService = orderNotificationService;
         this.useraddressService = useraddressService;
         this.productService = productService;
-        this.branchService = branchService;
         this.inventoryService = inventoryService;
         this.webNotificationService = webNotificationService;
+        this.branchService = branchService;
     }
 
     public OrdersServiceImpl(
@@ -97,11 +99,25 @@ public class OrdersServiceImpl implements OrdersService {
             OrderNotificationService orderNotificationService,
             UseraddressService useraddressService,
             ProductService productService,
-            BranchService branchService,
+            InventoryService inventoryService,
+            WebNotificationService webNotificationService
+    ) {
+        this(ordersMapper, ordersRepository, cartRepository, redisCartService, orderNotificationService,
+                useraddressService, productService, inventoryService, webNotificationService, null);
+    }
+
+    public OrdersServiceImpl(
+            OrdersMapper ordersMapper,
+            OrdersRepository ordersRepository,
+            CartRepository cartRepository,
+            RedisCartService redisCartService,
+            OrderNotificationService orderNotificationService,
+            UseraddressService useraddressService,
+            ProductService productService,
             InventoryService inventoryService
     ) {
         this(ordersMapper, ordersRepository, cartRepository, redisCartService, orderNotificationService,
-                useraddressService, productService, branchService, inventoryService, null);
+                useraddressService, productService, inventoryService, null, null);
     }
 
     @Transactional
@@ -118,15 +134,9 @@ public class OrdersServiceImpl implements OrdersService {
         Long accountId = account.getId();
         boolean isStorePickup = "STORE_PICKUP".equalsIgnoreCase(request.fulfillmentType());
 
-        Branch pickupBranch = null;
-        String pickupSummary = null;
-        if (isStorePickup) {
-            if (request.pickupBranchId() == null) {
-                throw new BusinessException("Vui lòng chọn cơ sở cửa hàng để đến nhận máy");
-            }
-            pickupBranch = branchService.requireActiveBranch(request.pickupBranchId());
-            pickupSummary = "Nhận tại cửa hàng: " + pickupBranch.getName() + " (" + pickupBranch.getAddress() + ")";
-        }
+        String pickupSummary = isStorePickup
+                ? "Nhận tại cửa hàng: " + StoreConstants.STORE_FULL_LABEL
+                : null;
 
         Useraddresses address = useraddressService.resolveAddressForOrder(
                 account,
@@ -137,10 +147,14 @@ public class OrdersServiceImpl implements OrdersService {
                 pickupSummary
         );
 
+        Branch primaryBranch = branchService != null ? branchService.getPrimaryBranch() : null;
+
         Orders order = new Orders();
         order.setUseraddresses(address);
         order.setFulfillmentType(isStorePickup ? "STORE_PICKUP" : "HOME_DELIVERY");
-        order.setPickupBranch(pickupBranch);
+        if (isStorePickup && primaryBranch != null) {
+            order.setPickupBranch(primaryBranch);
+        }
         order.setReceiverName(request.receiverName() != null && !request.receiverName().isBlank()
                 ? request.receiverName().trim()
                 : address.getUsername());
@@ -162,16 +176,7 @@ public class OrdersServiceImpl implements OrdersService {
             }
 
             Products product = productService.requireProductById(itemRequest.productId());
-
-            Branch fulfillmentBranch = inventoryService.allocateStockForOrder(
-                    product,
-                    itemRequest.quantity(),
-                    isStorePickup,
-                    pickupBranch,
-                    request.preferredBranchId(),
-                    request.preferredCity(),
-                    address.getAddress()
-            );
+            inventoryService.allocateStockForOrder(product, itemRequest.quantity());
 
             BigDecimal itemTotal = product.getPrice().multiply(BigDecimal.valueOf(itemRequest.quantity()));
             total = total.add(itemTotal);
@@ -179,7 +184,7 @@ public class OrdersServiceImpl implements OrdersService {
             OrderItem orderItem = new OrderItem();
             orderItem.setOrder(order);
             orderItem.setProducts(product);
-            orderItem.setBranch(fulfillmentBranch);
+            orderItem.setBranch(primaryBranch);
             orderItem.setQuantity(itemRequest.quantity());
             orderItem.setPrice(product.getPrice());
             orderItems.add(orderItem);
@@ -228,15 +233,30 @@ public class OrdersServiceImpl implements OrdersService {
         Long accountId = account.getId();
         Orders orders = ordersRepository.findByIdAndUseraddressesAccountId(id, accountId)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy đơn hàng"));
+        if (!"UNPAID".equalsIgnoreCase(orders.getStatus())) {
+            throw new BusinessException("Chỉ có thể thay đổi địa chỉ khi đơn hàng đang ở trạng thái chờ thanh toán");
+        }
         Useraddresses useraddresses = useraddressService.requireOwnedAddress(addressesid, accountId);
         orders.setUseraddresses(useraddresses);
+        orders.setReceiverName(useraddresses.getUsername());
+        orders.setReceiverPhone(useraddresses.getPhone());
         ordersRepository.save(orders);
     }
 
     @Transactional(readOnly = true)
     @Override
     public Page<OrdersResponse> getAllOrders(Pageable pageable) {
-        Page<Long> idPage = ordersRepository.findAllOrderIds(pageable);
+        return getAllOrders(pageable, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Page<OrdersResponse> getAllOrders(Pageable pageable, String status, String keyword) {
+        String normalizedStatus = normalizeOrderStatus(status);
+        String normalizedKeyword = normalizeSearchKeyword(keyword);
+        Long orderId = parseOrderId(normalizedKeyword);
+        Page<Long> idPage = ordersRepository.findOrderIdsByFilters(
+                normalizedStatus, normalizedKeyword, orderId, pageable);
         if (idPage.isEmpty()) {
             return Page.empty(pageable);
         }
@@ -246,6 +266,39 @@ public class OrdersServiceImpl implements OrdersService {
                 .collect(Collectors.toMap(Orders::getId, order -> order));
 
         return idPage.map(id -> ordersMapper.toResponse(orderMap.get(id)));
+    }
+
+    private String normalizeOrderStatus(String status) {
+        if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status.trim())) {
+            return null;
+        }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("UNPAID", "COMPLETED", "CANCELLED").contains(normalized)) {
+            throw new BusinessException("Trạng thái đơn hàng không hợp lệ");
+        }
+        return normalized;
+    }
+
+    private String normalizeSearchKeyword(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return null;
+        }
+        String normalized = keyword.trim().replaceFirst("(?i)^(#|DH)\\s*", "").toLowerCase(Locale.ROOT);
+        if (normalized.length() > 100) {
+            throw new BusinessException("Từ khóa tìm kiếm không được vượt quá 100 ký tự");
+        }
+        return normalized.isBlank() ? null : normalized;
+    }
+
+    private Long parseOrderId(String keyword) {
+        if (keyword == null || !keyword.matches("\\d+")) {
+            return null;
+        }
+        try {
+            return Long.parseLong(keyword);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -432,8 +485,8 @@ public class OrdersServiceImpl implements OrdersService {
                 String fulfillment = "STORE_PICKUP".equalsIgnoreCase(o.getFulfillmentType())
                         ? "Nhận tại cửa hàng"
                         : "Giao tận nơi";
-                String dest = "STORE_PICKUP".equalsIgnoreCase(o.getFulfillmentType()) && o.getPickupBranch() != null
-                        ? o.getPickupBranch().getName() + " — " + o.getPickupBranch().getAddress()
+                String dest = "STORE_PICKUP".equalsIgnoreCase(o.getFulfillmentType())
+                        ? StoreConstants.STORE_FULL_LABEL
                         : (o.getUseraddresses() != null ? o.getUseraddresses().getAddress() : "");
                 String itemsSummary = o.getOrderItems() == null ? "" : o.getOrderItems().stream()
                         .filter(i -> i.getProducts() != null)
@@ -460,17 +513,15 @@ public class OrdersServiceImpl implements OrdersService {
     }
 
     private void restoreStockForOrder(Orders orders) {
-        Long fallbackBranchId = orders.getPickupBranch() != null
-                ? orders.getPickupBranch().getId()
-                : branchService.findFirstBranchId();
-
+        if (orders.getOrderItems() == null) return;
         for (OrderItem item : orders.getOrderItems()) {
-            Long branchId = item.getBranch() != null ? item.getBranch().getId() : fallbackBranchId;
-            inventoryService.restoreStock(item.getProducts().getId(), branchId, item.getQuantity());
+            if (item.getProducts() != null) {
+                inventoryService.restoreStock(item.getProducts().getId(), item.getQuantity());
+            }
         }
     }
 
     private Account getCurrentAccount() {
-        return (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        return SecurityUtils.requireCurrentAccount();
     }
 }

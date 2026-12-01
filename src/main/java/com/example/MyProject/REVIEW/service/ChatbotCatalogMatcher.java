@@ -37,7 +37,8 @@ public class ChatbotCatalogMatcher {
     private static final Set<String> GENERIC_PRODUCT_WORDS = Set.of("may", "san", "pham", "thiet", "bi");
 
     private static final Set<String> STOP_WORDS = Set.copyOf(Arrays.asList(
-            "toi", "minh", "em", "anh", "chi", "ban", "shop", "cua", "hang", "hk", "computer",
+            "toi", "minh", "em", "anh", "chi", "ban", "shop", "showroom", "hotline", "lien",
+            "cua", "hang", "hk", "computer",
             "oi", "ad", "admin", "cho", "hoi", "xin", "vui", "long", "tu", "van", "tim", "kiem",
             "muon", "mua", "can", "xem", "co", "khong", "ko", "hong", "nhung", "nao", "gi", "the",
             "sao", "vay", "nhi", "nhe", "nha", "ah", "ak", "uh", "la", "va", "voi", "hay", "hoac",
@@ -54,7 +55,7 @@ public class ChatbotCatalogMatcher {
             "quet", "ma", "qr", "mat", "tan", "noi", "nha", "ky", "thuat", "vien", "win", "sinh",
             "loi", "phan", "cung", "doi", "ben", "web", "website", "don", "lam", "mo", "vo",
             "vao", "di", "trang", "gio", "ngay", "ho", "tro", "chuc", "nang", "cao", "thap",
-            "it", "nho", "khac", "nua", "xong", "di"
+            "it", "nho", "khac", "nua", "xong", "di", "dau", "o", "may"
     ));
 
     private final ProductService productService;
@@ -162,33 +163,20 @@ public class ChatbotCatalogMatcher {
                 .toList();
 
         Map<Long, Integer> stockMap = new HashMap<>();
-        Map<Long, Map<String, Integer>> cityStockMap = new HashMap<>();
         if (!ids.isEmpty()) {
             List<Inventory> inventories = inventoryService.findInventoriesByProductIds(ids);
             if (inventories != null) {
                 for (Inventory inv : inventories) {
                     if (inv.getProducts() != null && inv.getProducts().getId() != null) {
-                        if (inv.getBranch() != null && !inv.getBranch().isActive()) {
-                            continue;
-                        }
                         int qty = Math.max(0, inv.getSoluong());
-                        Long pid = inv.getProducts().getId();
-                        stockMap.merge(pid, qty, Integer::sum);
-                        if (inv.getBranch() != null && inv.getBranch().getCity() != null && !inv.getBranch().getCity().isBlank()) {
-                            cityStockMap.computeIfAbsent(pid, k -> new LinkedHashMap<>())
-                                    .merge(inv.getBranch().getCity().trim(), qty, Integer::sum);
-                        }
+                        stockMap.merge(inv.getProducts().getId(), qty, Integer::sum);
                     }
                 }
             }
         }
 
         return selected.stream()
-                .map(p -> new ProductWithStock(
-                        p,
-                        stockMap.getOrDefault(p.getId(), 0),
-                        cityStockMap.getOrDefault(p.getId(), Collections.emptyMap())
-                ))
+                .map(p -> new ProductWithStock(p, stockMap.getOrDefault(p.getId(), 0)))
                 .toList();
     }
 
@@ -390,6 +378,6 @@ public class ChatbotCatalogMatcher {
     private record ScoredProduct(Products product, int primaryMatchedTokens, int matchedTokens, int score) {
     }
 
-    public record ProductWithStock(Products product, int stock, Map<String, Integer> stockByCity) {
+    public record ProductWithStock(Products product, int stock) {
     }
 }

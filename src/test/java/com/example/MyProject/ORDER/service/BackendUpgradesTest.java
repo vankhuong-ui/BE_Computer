@@ -9,11 +9,9 @@ import com.example.MyProject.ORDER.entity.Payment;
 import com.example.MyProject.ORDER.repository.OrdersRepository;
 import com.example.MyProject.ORDER.repository.PaymentRepository;
 import com.example.MyProject.ORDER.service.impl.AdminDashboardServiceImpl;
-import com.example.MyProject.PRODUCT.entity.Branch;
 import com.example.MyProject.PRODUCT.entity.Categories;
 import com.example.MyProject.PRODUCT.entity.Inventory;
 import com.example.MyProject.PRODUCT.entity.Products;
-import com.example.MyProject.PRODUCT.service.BranchService;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
 import com.example.MyProject.REVIEW.service.RepairBookingService;
@@ -44,7 +42,6 @@ class BackendUpgradesTest {
     @Mock private PaymentRepository paymentRepository;
     @Mock private ProductService productService;
     @Mock private InventoryService inventoryService;
-    @Mock private BranchService branchService;
     @Mock private AccountService accountService;
     @Mock private WarrantyService warrantyService;
     @Mock private RepairBookingService repairBookingService;
@@ -104,16 +101,9 @@ class BackendUpgradesTest {
         paidOrder.setCreatedAt(LocalDateTime.now());
         paidOrder.setOrderItems(List.of(item));
 
-        Branch branch = new Branch();
-        branch.setId(1L);
-        branch.setName("HK COMPUTER - Thái Hà");
-        branch.setCity("Hà Nội");
-        branch.setActive(true);
-
         Inventory lowInv = new Inventory();
         lowInv.setId(10L);
         lowInv.setProducts(dell7490);
-        lowInv.setBranch(branch);
         lowInv.setSoluong(2);
         lowInv.setSelled(5);
 
@@ -126,7 +116,6 @@ class BackendUpgradesTest {
         when(ordersRepository.findAllWithItemsForDashboard()).thenReturn(List.of(paidOrder));
         when(paymentRepository.findAll()).thenReturn(List.of(sepayTx));
         when(inventoryService.findAllInventories()).thenReturn(List.of(lowInv));
-        when(branchService.findActiveBranchEntities()).thenReturn(List.of(branch));
         when(productService.countTotalProducts()).thenReturn(16L);
         when(accountService.countTotalAccounts()).thenReturn(3L);
         when(warrantyService.countPendingClaims()).thenReturn(1L);
@@ -134,7 +123,7 @@ class BackendUpgradesTest {
 
         AdminDashboardServiceImpl service = new AdminDashboardServiceImpl(
                 ordersRepository, paymentRepository, productService, inventoryService,
-                branchService, accountService, warrantyService, repairBookingService
+                accountService, warrantyService, repairBookingService
         );
         AdminDashboardController controller = new AdminDashboardController(service);
 

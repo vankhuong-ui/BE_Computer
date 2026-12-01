@@ -7,9 +7,7 @@ import com.example.MyProject.ORDER.entity.Payment;
 import com.example.MyProject.ORDER.repository.OrdersRepository;
 import com.example.MyProject.ORDER.repository.PaymentRepository;
 import com.example.MyProject.ORDER.service.AdminDashboardService;
-import com.example.MyProject.PRODUCT.entity.Branch;
 import com.example.MyProject.PRODUCT.entity.Inventory;
-import com.example.MyProject.PRODUCT.service.BranchService;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
 import com.example.MyProject.REVIEW.service.RepairBookingService;
@@ -31,7 +29,6 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
     private final PaymentRepository paymentRepository;
     private final ProductService productService;
     private final InventoryService inventoryService;
-    private final BranchService branchService;
     private final AccountService accountService;
     private final WarrantyService warrantyService;
     private final RepairBookingService repairBookingService;
@@ -42,7 +39,6 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
         List<Orders> allOrders = ordersRepository.findAllWithItemsForDashboard();
         List<Payment> allPayments = paymentRepository.findAll();
         List<Inventory> allInventories = inventoryService.findAllInventories();
-        List<Branch> activeBranches = branchService.findActiveBranchEntities();
 
         BigDecimal totalRevenue = BigDecimal.ZERO;
         long completedOrders = 0;
@@ -134,7 +130,7 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
         long lowStockCount = 0;
 
         for (Inventory inv : allInventories) {
-            if (inv.getProducts() == null || inv.getBranch() == null || !inv.getBranch().isActive()) {
+            if (inv.getProducts() == null) {
                 continue;
             }
             Long pid = inv.getProducts().getId();
@@ -157,8 +153,6 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
                     row.put("inventoryId", inv.getId());
                     row.put("productId", pid);
                     row.put("productName", inv.getProducts().getNameProduct());
-                    row.put("branchName", inv.getBranch().getName());
-                    row.put("city", inv.getBranch().getCity());
                     row.put("stock", qty);
                     lowStockItems.add(row);
                 }
@@ -205,7 +199,6 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
         payload.put("cancelledOrders", cancelledOrders);
         payload.put("totalProducts", productService.countTotalProducts());
         payload.put("totalCustomers", accountService.countTotalAccounts());
-        payload.put("activeBranches", activeBranches.size());
         payload.put("lowStockCount", lowStockCount);
         payload.put("pendingWarranties", warrantyService.countPendingClaims());
         payload.put("pendingRepairs", repairBookingService.countPendingBookings());

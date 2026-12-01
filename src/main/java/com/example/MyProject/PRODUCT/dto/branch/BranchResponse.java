@@ -10,8 +10,6 @@ public record BranchResponse(
         String phone,
         String openingHours,
         String services,
-        boolean active,
-        long productCount,
-        long totalStock
+        boolean active
 ) {
 }

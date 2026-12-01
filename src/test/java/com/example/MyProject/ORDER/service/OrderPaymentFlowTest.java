@@ -20,9 +20,7 @@ import com.example.MyProject.ORDER.repository.OrdersRepository;
 import com.example.MyProject.ORDER.repository.PaymentRepository;
 import com.example.MyProject.ORDER.service.impl.OrdersServiceImpl;
 import com.example.MyProject.ORDER.service.impl.PaymentServiceImpl;
-import com.example.MyProject.PRODUCT.entity.Branch;
 import com.example.MyProject.PRODUCT.entity.Products;
-import com.example.MyProject.PRODUCT.service.BranchService;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
 import com.example.MyProject.common.exception.BusinessException;
@@ -58,7 +56,6 @@ class OrderPaymentFlowTest {
     @Mock private OrderNotificationService orderNotificationService;
     @Mock private UseraddressService useraddressService;
     @Mock private ProductService productService;
-    @Mock private BranchService branchService;
     @Mock private InventoryService inventoryService;
 
     @Mock private PaymentRepository paymentRepository;
@@ -74,7 +71,7 @@ class OrderPaymentFlowTest {
     void setUp() {
         ordersService = new OrdersServiceImpl(
                 ordersMapper, ordersRepository, cartRepository, redisCartService,
-                orderNotificationService, useraddressService, productService, branchService, inventoryService
+                orderNotificationService, useraddressService, productService, inventoryService
         );
 
         vnPayConfig = new VNPayConfig();
@@ -116,26 +113,13 @@ class OrderPaymentFlowTest {
         dell7490.setNameProduct("Laptop Dell Latitude 7490");
         dell7490.setPrice(new BigDecimal("6990000"));
 
-        Branch hanoiBranch = new Branch();
-        hanoiBranch.setId(1L);
-        hanoiBranch.setCode("HN-THAIHA");
-        hanoiBranch.setName("HK COMPUTER - Thái Hà");
-        hanoiBranch.setCity("Hà Nội");
-        hanoiBranch.setActive(true);
-
         when(useraddressService.resolveAddressForOrder(eq(customer), eq(21L), eq(false), any(), any(), isNull()))
                 .thenReturn(address);
         when(productService.requireProductById(5L)).thenReturn(dell7490);
-        when(inventoryService.allocateStockForOrder(
-                eq(dell7490), eq(2), eq(false), isNull(), eq(1L), eq("Hà Nội"), eq("123 Thái Hà, Hà Nội")
-        )).thenReturn(hanoiBranch);
 
         OrdersRequest req = new OrdersRequest(
                 21L,
                 "HOME_DELIVERY",
-                null,
-                1L,
-                "Hà Nội",
                 "Lê Văn Khách",
                 "0912345678",
                 List.of(new OrderItemRequest(5L, 2))
@@ -149,25 +133,21 @@ class OrderPaymentFlowTest {
         assertThat(savedOrder.getStatus()).isEqualTo("UNPAID");
         assertThat(savedOrder.getTotalAmount()).isEqualByComparingTo("13980000");
         assertThat(savedOrder.getOrderItems()).hasSize(1);
-        assertThat(savedOrder.getOrderItems().get(0).getBranch()).isEqualTo(hanoiBranch);
+        verify(inventoryService).allocateStockForOrder(dell7490, 2);
 
         verify(cartRepository).deleteByAccountIdAndProductIds(7L, List.of(5L));
         verify(redisCartService).deleteProduct(7L, 5L);
     }
 
     @Test
-    void cancellingUnpaidOrderRestoresStockToFulfillmentBranchAndBlocksCancellingPaidOrder() {
+    void cancellingUnpaidOrderRestoresStockAndBlocksCancellingPaidOrder() {
         authenticateCustomer(7L);
 
         Products laptop = new Products();
         laptop.setId(5L);
 
-        Branch hcmBranch = new Branch();
-        hcmBranch.setId(2L);
-
         OrderItem item = new OrderItem();
         item.setProducts(laptop);
-        item.setBranch(hcmBranch);
         item.setQuantity(3);
 
         Orders unpaid = new Orders();
@@ -179,7 +159,7 @@ class OrderPaymentFlowTest {
 
         ordersService.cancelledOrder(88L);
 
-        verify(inventoryService).restoreStock(5L, 2L, 3);
+        verify(inventoryService).restoreStock(5L, 3);
         assertThat(unpaid.getStatus()).isEqualTo("CANCELLED");
 
         Orders completed = new Orders();
@@ -232,7 +212,12 @@ class OrderPaymentFlowTest {
         assertThat(resp.responseCode()).isEqualTo("00");
         assertThat(order.getStatus()).isEqualTo("COMPLETED");
         assertThat(order.getPaidAt()).isNotNull();
-        verify(messagingTemplate).convertAndSend(eq("/topic/payment/55"), any(PaymentResponse.class));
+        Object expectedWsSignal = Map.of(
+                "event", "PAYMENT_UPDATED",
+                "orderId", 55L,
+                "status", "SUCCESS"
+        );
+        verify(messagingTemplate).convertAndSend("/topic/payment/55", expectedWsSignal);
         verify(orderNotificationService).sendOrderPaidEmailAsync(55L, "SEPAY");
     }
 
@@ -283,6 +268,20 @@ class OrderPaymentFlowTest {
         assertThat(verified.status()).isEqualTo("SUCCESS");
         assertThat(order.getStatus()).isEqualTo("COMPLETED");
         verify(orderNotificationService).sendOrderPaidEmailAsync(77L, "VNPAY");
+    }
+
+    @Test
+    void updateOrderAddressesRejectsCompletedOrdersEvenForOwner() {
+        authenticateCustomer(12L);
+        Orders completedOrder = new Orders();
+        completedOrder.setId(88L);
+        completedOrder.setStatus("COMPLETED");
+
+        when(ordersRepository.findByIdAndUseraddressesAccountId(88L, 12L)).thenReturn(Optional.of(completedOrder));
+
+        assertThatThrownBy(() -> ordersService.updateOrderAddresses(88L, 5L))
+                .isInstanceOf(com.example.MyProject.common.exception.BusinessException.class)
+                .hasMessageContaining("chờ thanh toán");
     }
 
     private Account authenticateCustomer(Long id) {

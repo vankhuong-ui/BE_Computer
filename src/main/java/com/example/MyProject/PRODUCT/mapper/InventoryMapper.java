@@ -16,16 +16,12 @@ import org.mapstruct.ReportingPolicy;
 public interface InventoryMapper {
 
     @Mapping(target = "products.id", source = "productId")
-    @Mapping(target = "branch.id", source = "branchId")
     Inventory toEntity(InventoryRequest inventoryRequest);
 
     @Mapping(target = "productId", source = "products.id")
     @Mapping(target = "productName", source = "products.nameProduct")
-    @Mapping(target = "branchId", source = "branch.id")
-    @Mapping(target = "branchCode", source = "branch.code")
-    @Mapping(target = "branchName", source = "branch.name")
-    @Mapping(target = "branchCity", source = "branch.city")
-    @Mapping(target = "branchAddress", source = "branch.address")
-    @Mapping(target = "branchPhone", source = "branch.phone")
+    @Mapping(target = "productImage", source = "products.image")
+    @Mapping(target = "brandName", source = "products.brands.nameBrands")
+    @Mapping(target = "categoryName", source = "products.categories.nameCategories")
     InventoryResponse toResponse(Inventory inventory);
 }

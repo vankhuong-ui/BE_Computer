@@ -64,10 +64,15 @@ public class WarrantyController extends BaseController {
     @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<Page<WarrantyClaimResponse>> getAllClaims(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword
     ) {
         PageRequest pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-        return successDataResponse("Lấy toàn bộ yêu cầu bảo hành thành công!", warrantyService.getAllClaims(pageable));
+        return successDataResponse(
+                "Lấy toàn bộ yêu cầu bảo hành thành công!",
+                warrantyService.getAllClaims(pageable, status, keyword)
+        );
     }
 
     // 6. Admin cập nhật trạng thái xử lý & ghi chú kỹ thuật

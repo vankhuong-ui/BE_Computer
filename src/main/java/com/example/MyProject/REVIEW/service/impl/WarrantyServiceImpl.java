@@ -13,11 +13,11 @@ import com.example.MyProject.REVIEW.entity.WarrantyClaim;
 import com.example.MyProject.REVIEW.repository.WarrantyClaimRepository;
 import com.example.MyProject.REVIEW.service.WarrantyService;
 import com.example.MyProject.common.PhoneValidator;
+import com.example.MyProject.common.SecurityUtils;
 import com.example.MyProject.common.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -60,7 +61,7 @@ public class WarrantyServiceImpl implements WarrantyService {
     @Transactional(readOnly = true)
     @Override
     public List<WarrantyCardResponse> getMyWarrantyCards() {
-        Account account = (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Account account = SecurityUtils.requireCurrentAccount();
         List<Orders> orders = ordersService.findOrdersWithDetailsByAccount(account.getId());
 
         List<WarrantyCardResponse> cards = new ArrayList<>();
@@ -81,7 +82,7 @@ public class WarrantyServiceImpl implements WarrantyService {
         }
         String clean = keyword.trim().toUpperCase(Locale.ROOT);
 
-        Account account = (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Account account = SecurityUtils.requireCurrentAccount();
         boolean isAdmin = account.getRole() != null
                 && Arrays.stream(account.getRole().split(","))
                 .map(String::trim)
@@ -128,7 +129,7 @@ public class WarrantyServiceImpl implements WarrantyService {
     @Transactional
     @Override
     public WarrantyClaimResponse createClaim(WarrantyClaimRequest request) {
-        Account account = (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Account account = SecurityUtils.requireCurrentAccount();
 
         if (request.orderId() == null || request.productId() == null) {
             throw new BusinessException("Vui lòng chọn đơn hàng và sản phẩm cần bảo hành");
@@ -216,14 +217,57 @@ public class WarrantyServiceImpl implements WarrantyService {
     @Transactional(readOnly = true)
     @Override
     public Page<WarrantyClaimResponse> getMyClaims(Pageable pageable) {
-        Account account = (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Account account = SecurityUtils.requireCurrentAccount();
         return warrantyClaimRepository.findByAccountId(account.getId(), pageable).map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
     @Override
     public Page<WarrantyClaimResponse> getAllClaims(Pageable pageable) {
-        return warrantyClaimRepository.findAll(pageable).map(this::toResponse);
+        return getAllClaims(pageable, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Page<WarrantyClaimResponse> getAllClaims(Pageable pageable, String status, String keyword) {
+        String normalizedStatus = normalizeClaimStatus(status);
+        String normalizedKeyword = normalizeSearchKeyword(keyword);
+        Long orderId = parseOrderId(normalizedKeyword);
+        return warrantyClaimRepository.searchAdminClaims(
+                normalizedStatus, normalizedKeyword, orderId, pageable).map(this::toResponse);
+    }
+
+    private String normalizeClaimStatus(String status) {
+        if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status.trim())) {
+            return null;
+        }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("PENDING", "RECEIVED", "REPAIRING", "COMPLETED", "REJECTED").contains(normalized)) {
+            throw new BusinessException("Trạng thái bảo hành không hợp lệ");
+        }
+        return normalized;
+    }
+
+    private String normalizeSearchKeyword(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return null;
+        }
+        String normalized = keyword.trim().replaceFirst("(?i)^(#|DH)\\s*", "").toLowerCase(Locale.ROOT);
+        if (normalized.length() > 100) {
+            throw new BusinessException("Từ khóa tìm kiếm không được vượt quá 100 ký tự");
+        }
+        return normalized.isBlank() ? null : normalized;
+    }
+
+    private Long parseOrderId(String keyword) {
+        if (keyword == null || !keyword.matches("\\d+")) {
+            return null;
+        }
+        try {
+            return Long.parseLong(keyword);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     @Transactional
@@ -326,12 +370,15 @@ public class WarrantyServiceImpl implements WarrantyService {
     }
 
     private int resolveWarrantyMonths(Products product) {
+        if (product.getWarrantyMonths() != null && product.getWarrantyMonths() > 0) {
+            return product.getWarrantyMonths();
+        }
         if (product.getCategories() != null && product.getCategories().getNameCategories() != null) {
             String cat = product.getCategories().getNameCategories().toLowerCase(Locale.ROOT);
-            if (cat.contains("cpu") || cat.contains("main") || cat.contains("vga") || cat.contains("ram")) {
+            if (cat.contains("cpu") || cat.contains("main") || cat.contains("vga") || cat.contains("ram") || cat.contains("ssd") || cat.contains("pc")) {
                 return 36;
             }
-            if (cat.contains("phụ kiện") || cat.contains("chuột") || cat.contains("phím")) {
+            if (cat.contains("phụ kiện") || cat.contains("chuột") || cat.contains("phím") || cat.contains("tai nghe")) {
                 return 12;
             }
         }

@@ -28,10 +28,7 @@ public class ChatController extends BaseController {
         }
 
         String sessionId = request.get("sessionId");
-        String forwarded = httpRequest != null ? httpRequest.getHeader("X-Forwarded-For") : null;
-        String clientIp = (forwarded != null && !forwarded.isBlank())
-                ? forwarded.split(",")[0].trim()
-                : (httpRequest != null ? httpRequest.getRemoteAddr() : null);
+        String clientIp = httpRequest != null ? httpRequest.getRemoteAddr() : null;
 
         String response = chatbotService.chatFromClient(message, sessionId, clientIp);
         return successDataResponse("Chat thành công!", response);

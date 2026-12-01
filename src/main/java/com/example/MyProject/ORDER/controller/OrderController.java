@@ -49,7 +49,9 @@ public class OrderController extends BaseController {
             @RequestParam(name = "page_no", defaultValue = "0") int page,
             @RequestParam(name = "page_size", defaultValue = "10") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
-            @RequestParam(defaultValue = "desc") String sortDir
+            @RequestParam(defaultValue = "desc") String sortDir,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword
     ) {
         Pageable pageable =
                 ProcessPageable.createPageable(
@@ -58,7 +60,7 @@ public class OrderController extends BaseController {
 
         return successDataResponse(
                 "Get all orders success",
-                ordersService.getAllOrders(pageable)
+                ordersService.getAllOrders(pageable, status, keyword)
         );
     }
 

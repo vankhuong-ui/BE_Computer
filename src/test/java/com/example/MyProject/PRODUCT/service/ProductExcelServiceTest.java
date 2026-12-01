@@ -1,15 +1,14 @@
 package com.example.MyProject.PRODUCT.service;
 
 import com.example.MyProject.PRODUCT.dto.product.response.ProductExcelImportResult;
-import com.example.MyProject.PRODUCT.entity.Branch;
 import com.example.MyProject.PRODUCT.entity.Brands;
 import com.example.MyProject.PRODUCT.entity.Categories;
 import com.example.MyProject.PRODUCT.entity.Inventory;
 import com.example.MyProject.PRODUCT.entity.Products;
-import com.example.MyProject.PRODUCT.repository.BranchRepository;
 import com.example.MyProject.PRODUCT.repository.BrandsRepository;
 import com.example.MyProject.PRODUCT.repository.CategoriesRepository;
 import com.example.MyProject.PRODUCT.repository.InventoryRepository;
+import com.example.MyProject.PRODUCT.repository.ProductImageRepository;
 import com.example.MyProject.PRODUCT.repository.ProductRepository;
 import com.example.MyProject.PRODUCT.service.impl.ProductExcelServiceImpl;
 import org.apache.poi.ss.usermodel.Row;
@@ -25,7 +24,6 @@ import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -33,7 +31,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ProductExcelServiceTest {
@@ -41,15 +38,15 @@ class ProductExcelServiceTest {
     @Mock private ProductRepository productRepository;
     @Mock private BrandsRepository brandsRepository;
     @Mock private CategoriesRepository categoriesRepository;
-    @Mock private BranchRepository branchRepository;
     @Mock private InventoryRepository inventoryRepository;
+    @Mock private ProductImageRepository productImageRepository;
 
     private ProductExcelService productExcelService;
 
     @BeforeEach
     void setUp() {
         productExcelService = new ProductExcelServiceImpl(
-                productRepository, brandsRepository, categoriesRepository, branchRepository, inventoryRepository
+                productRepository, brandsRepository, categoriesRepository, inventoryRepository, productImageRepository
         );
     }
 
@@ -72,11 +69,6 @@ class ProductExcelServiceTest {
             wb.write(out);
             modifiedBytes = out.toByteArray();
         }
-
-        Branch hn = new Branch(); hn.setId(1L); hn.setCode("HN-THAIHA"); hn.setActive(true);
-        Branch hcm = new Branch(); hcm.setId(2L); hcm.setCode("HCM-QUAN10"); hcm.setActive(true);
-        Branch dn = new Branch(); dn.setId(3L); dn.setCode("DN-HAICHAU"); dn.setActive(true);
-        when(branchRepository.findAllByOrderByIdAsc()).thenReturn(List.of(hn, hcm, dn));
 
         lenient().when(brandsRepository.findByNameBrandsIgnoreCase(anyString())).thenReturn(Optional.empty());
         lenient().when(brandsRepository.save(any(Brands.class))).thenAnswer(inv -> {
@@ -102,7 +94,7 @@ class ProductExcelServiceTest {
             return p;
         });
 
-        lenient().when(inventoryRepository.findByProducts_IdAndBranch_Id(any(), any())).thenReturn(Optional.empty());
+        lenient().when(inventoryRepository.findByProducts_Id(any())).thenReturn(Optional.empty());
         lenient().when(inventoryRepository.save(any(Inventory.class))).thenAnswer(inv -> inv.getArgument(0));
 
         MockMultipartFile file = new MockMultipartFile(

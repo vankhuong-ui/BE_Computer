@@ -7,11 +7,13 @@ import com.example.MyProject.PRODUCT.dto.product.response.ResponseSearchProduct;
 import com.example.MyProject.PRODUCT.entity.Brands;
 import com.example.MyProject.PRODUCT.entity.Categories;
 import com.example.MyProject.PRODUCT.entity.Inventory;
+import com.example.MyProject.PRODUCT.entity.ProductImage;
 import com.example.MyProject.PRODUCT.entity.Products;
 import com.example.MyProject.PRODUCT.mapper.ProductMapper;
 import com.example.MyProject.PRODUCT.repository.BrandsRepository;
 import com.example.MyProject.PRODUCT.repository.CategoriesRepository;
 import com.example.MyProject.PRODUCT.repository.InventoryRepository;
+import com.example.MyProject.PRODUCT.repository.ProductImageRepository;
 import com.example.MyProject.PRODUCT.repository.ProductRepository;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
@@ -40,6 +42,7 @@ public class ProductServiceImpl implements ProductService {
     private final CategoriesRepository categoriesRepository;
     private final ProductMapper productMapper;
     private final InventoryRepository inventoryRepository;
+    private final ProductImageRepository productImageRepository;
     private final InventoryService inventoryService;
     private final ReviewStatsService reviewStatsService;
 
@@ -60,16 +63,17 @@ public class ProductServiceImpl implements ProductService {
                     .orElseThrow(() -> new BusinessException("Danh mục không tồn tại"));
             entity.setCategories(c);
         }
-        Products saved = productRepository.save(entity);
+        List<String> gallery = normalizeGallery(requestProduct.images(), requestProduct.image());
+        entity.setImage(gallery.isEmpty() ? "" : gallery.get(0));
+        entity.setWarrantyMonths(resolveDefaultWarranty(requestProduct.warrantyMonths(), entity.getCategories()));
 
-        if (requestProduct.initialStock() != null && requestProduct.initialStock() >= 0) {
-            inventoryService.createInventory(new InventoryRequest(
-                    saved.getId(),
-                    requestProduct.initialBranchId(),
-                    requestProduct.initialStock(),
-                    requestProduct.allBranches()
-            ));
-        }
+        Products saved = productRepository.save(entity);
+        syncProductGallery(saved, gallery);
+
+        int initQty = (requestProduct.initialStock() != null && requestProduct.initialStock() >= 0)
+                ? requestProduct.initialStock()
+                : 0;
+        inventoryService.upsertExactStockByProduct(saved, initQty);
     }
 
     @Override
@@ -90,35 +94,43 @@ public class ProductServiceImpl implements ProductService {
         if (products.getSlug() == null || products.getSlug().isBlank()) {
             products.setSlug(generateUniqueSlug(products.getNameProduct()));
         }
-        productRepository.save(products);
+        if (requestProduct.images() != null || (requestProduct.image() != null && !requestProduct.image().isBlank())) {
+            List<String> gallery = normalizeGallery(requestProduct.images(), requestProduct.image());
+            products.setImage(gallery.isEmpty() ? "" : gallery.get(0));
+            syncProductGallery(products, gallery);
+        }
+        products.setWarrantyMonths(resolveDefaultWarranty(
+                requestProduct.warrantyMonths() != null ? requestProduct.warrantyMonths() : products.getWarrantyMonths(),
+                products.getCategories()
+        ));
+        Products saved = productRepository.save(products);
+        if (requestProduct.initialStock() != null && requestProduct.initialStock() >= 0) {
+            inventoryService.upsertExactStockByProduct(saved, requestProduct.initialStock());
+        }
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<ResponseProduct> listWithCategories(Long id, Pageable pageable) {
-        Page<Products> pageproduct = productRepository.findByCategories_Id(id, pageable);
-        return enrichProductPage(pageproduct, null, null);
+        return enrichProductPage(productRepository.findByCategories_Id(id, pageable));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<ResponseProduct> listWithBrands(Long id, Pageable pageable) {
-        Page<Products> pageproduct = productRepository.findByBrands_Id(id, pageable);
-        return enrichProductPage(pageproduct, null, null);
+        return enrichProductPage(productRepository.findByBrands_Id(id, pageable));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<ResponseProduct> listWithCategoriesAndBrands(Long categoryId, Long brandId, Pageable pageable) {
-        Page<Products> pageproduct = productRepository.findByBrands_IdAndCategories_Id(brandId, categoryId, pageable);
-        return enrichProductPage(pageproduct, null, null);
+        return enrichProductPage(productRepository.findByBrands_IdAndCategories_Id(brandId, categoryId, pageable));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<ResponseProduct> ListAll(Pageable pageable) {
-        Page<Products> pageproduct = productRepository.findAll(pageable);
-        return enrichProductPage(pageproduct, null, null);
+        return enrichProductPage(productRepository.findAll(pageable));
     }
 
     @Override
@@ -130,8 +142,6 @@ public class ProductServiceImpl implements ProductService {
             String keyword,
             BigDecimal minPrice,
             BigDecimal maxPrice,
-            String city,
-            Long branchId,
             Boolean inStockOnly,
             String sortMode,
             int page,
@@ -144,9 +154,6 @@ public class ProductServiceImpl implements ProductService {
         String keywordPattern = (keyword != null && !keyword.isBlank())
                 ? "%" + keyword.trim().toLowerCase() + "%"
                 : null;
-        String normCity = (branchId == null && city != null && !city.isBlank())
-                ? city.trim().toLowerCase()
-                : null;
         boolean stockFilter = Boolean.TRUE.equals(inStockOnly);
 
         int safePage = Math.max(0, page);
@@ -155,9 +162,9 @@ public class ProductServiceImpl implements ProductService {
 
         Page<Products> productPage;
         if ("featured".equals(sm) || "bestselling".equals(sm)) {
-            productPage = productRepository.filterCatalogFeaturedPage(
+            productPage = productRepository.filterSingleStoreFeatured(
                     normGroup, categoryId, brandId, keywordPattern, minPrice, maxPrice,
-                    branchId, normCity, stockFilter, PageRequest.of(safePage, safeSize)
+                    stockFilter, PageRequest.of(safePage, safeSize)
             );
         } else {
             Sort sort = switch (sm) {
@@ -165,24 +172,27 @@ public class ProductServiceImpl implements ProductService {
                 case "price_desc" -> Sort.by(Sort.Order.desc("price").nullsLast(), Sort.Order.desc("id"));
                 default -> Sort.by(Sort.Order.desc("id"));
             };
-            productPage = productRepository.filterCatalogPage(
+            productPage = productRepository.filterSingleStoreCatalog(
                     normGroup, categoryId, brandId, keywordPattern, minPrice, maxPrice,
-                    branchId, normCity, stockFilter, PageRequest.of(safePage, safeSize, sort)
+                    stockFilter, PageRequest.of(safePage, safeSize, sort)
             );
         }
 
-        return enrichProductPage(productPage, branchId, city);
+        return enrichProductPage(productPage);
     }
 
     @Override
     @Transactional
     public void deleteProduct(Long id) {
-        List<Inventory> inventories = inventoryRepository.findByProducts_Id(id);
-        int totalStock = inventories.stream().mapToInt(i -> Math.max(0, i.getSoluong())).sum();
+        List<Inventory> invRows = inventoryRepository.findAllByProducts_Id(id);
+        int totalStock = invRows.stream().mapToInt(i -> Math.max(0, i.getSoluong())).sum();
         if (totalStock > 0) {
-            throw new BusinessException("Sản phẩm vẫn còn " + totalStock + " tồn kho tại các cơ sở, không thể xóa!");
+            throw new BusinessException("Sản phẩm vẫn còn " + totalStock + " tồn kho trong kho, không thể xóa!");
         }
-        inventoryRepository.deleteAll(inventories);
+        if (!invRows.isEmpty()) {
+            inventoryRepository.deleteAll(invRows);
+        }
+        productImageRepository.deleteByProductId(id);
         productRepository.deleteById(id);
     }
 
@@ -191,7 +201,7 @@ public class ProductServiceImpl implements ProductService {
     public ResponseSearchProduct searchProduct(String nameProduct, Pageable pageable) {
         String kw = nameProduct != null ? nameProduct.trim() : "";
         Page<Products> pageproduct = productRepository.searchByKeyword(kw, pageable);
-        Page<ResponseProduct> enrichedPage = enrichProductPage(pageproduct, null, null);
+        Page<ResponseProduct> enrichedPage = enrichProductPage(pageproduct);
         ResponseProduct first = enrichedPage.hasContent() ? enrichedPage.getContent().get(0) : null;
         return new ResponseSearchProduct(first, enrichedPage);
     }
@@ -204,7 +214,7 @@ public class ProductServiceImpl implements ProductService {
         }
         Products p = productRepository.findByIdWithBrandAndCategory(id)
                 .orElseThrow(() -> new BusinessException("Sản phẩm không tồn tại: #" + id));
-        return enrichProductList(List.of(p), null, null).get(0);
+        return enrichProductList(List.of(p)).get(0);
     }
 
     @Override
@@ -215,7 +225,7 @@ public class ProductServiceImpl implements ProductService {
         }
         Products p = productRepository.findBySlugWithBrandAndCategory(slug.trim())
                 .orElseThrow(() -> new BusinessException("Không tìm thấy sản phẩm: " + slug));
-        return enrichProductList(List.of(p), null, null).get(0);
+        return enrichProductList(List.of(p)).get(0);
     }
 
     @Override
@@ -245,61 +255,60 @@ public class ProductServiceImpl implements ProductService {
         return productRepository.count();
     }
 
-    private Page<ResponseProduct> enrichProductPage(Page<Products> page, Long branchId, String city) {
-        List<ResponseProduct> list = enrichProductList(page.getContent(), branchId, city);
+    private Page<ResponseProduct> enrichProductPage(Page<Products> page) {
+        List<ResponseProduct> list = enrichProductList(page.getContent());
         return new PageImpl<>(list, page.getPageable(), page.getTotalElements());
     }
 
-    private List<ResponseProduct> enrichProductList(List<Products> products, Long branchId, String city) {
+    private List<ResponseProduct> enrichProductList(List<Products> products) {
         if (products.isEmpty()) return List.of();
         List<Long> pIds = products.stream().map(Products::getId).filter(Objects::nonNull).toList();
-        List<Object[]> stockRows = pIds.isEmpty() ? List.of() : inventoryRepository.findActiveStockSummaryByProductIds(pIds);
+        List<Inventory> invRows = pIds.isEmpty() ? List.of() : inventoryRepository.findByProducts_IdIn(pIds);
+        List<ProductImage> imgRows = pIds.isEmpty() ? List.of() : productImageRepository.findByProduct_IdInOrderBySortOrderAscIdAsc(pIds);
         Map<Long, ProductRatingSummary> ratingMap = pIds.isEmpty()
                 ? Map.of()
                 : reviewStatsService.getRatingSummariesByProductIds(pIds);
 
-        boolean filterByBranch = branchId != null;
-        boolean filterByCity = !filterByBranch && city != null && !city.isBlank();
-        String trimmedCity = filterByCity ? city.trim() : null;
+        Map<Long, Integer> stockByProduct = new HashMap<>();
+        for (Inventory inv : invRows) {
+            if (inv.getProducts() != null && inv.getProducts().getId() != null) {
+                stockByProduct.merge(inv.getProducts().getId(), Math.max(0, inv.getSoluong()), Integer::sum);
+            }
+        }
 
-        Map<Long, int[]> stockStatsByProduct = new HashMap<>();
-        for (Object[] row : stockRows) {
-            if (row == null || row.length < 4 || row[0] == null) continue;
-            Long pid = ((Number) row[0]).longValue();
-            int q = row[1] != null ? Math.max(0, ((Number) row[1]).intValue()) : 0;
-            Long rowBranchId = row[2] != null ? ((Number) row[2]).longValue() : null;
-            String rowCity = row[3] != null ? row[3].toString() : null;
-
-            int[] stats = stockStatsByProduct.computeIfAbsent(pid, k -> new int[3]);
-            stats[0] += q; // totalStock
-            if (q > 0) stats[2]++; // availBranches
-            if (filterByBranch && branchId.equals(rowBranchId)) {
-                stats[1] += q; // locStock
-            } else if (filterByCity && rowCity != null && rowCity.equalsIgnoreCase(trimmedCity)) {
-                stats[1] += q; // locStock
+        Map<Long, List<String>> galleryByProduct = new HashMap<>();
+        for (ProductImage pi : imgRows) {
+            if (pi.getProduct() != null && pi.getProduct().getId() != null && pi.getImageUrl() != null && !pi.getImageUrl().isBlank()) {
+                galleryByProduct.computeIfAbsent(pi.getProduct().getId(), k -> new ArrayList<>())
+                        .add(pi.getImageUrl().trim());
             }
         }
 
         List<ResponseProduct> result = new ArrayList<>(products.size());
         for (Products p : products) {
             ResponseProduct base = productMapper.toReponse(p);
-            int[] stats = stockStatsByProduct.getOrDefault(p.getId(), new int[3]);
-
-            int totalStock = stats[0];
-            int effectiveLocStock = (filterByBranch || filterByCity) ? stats[1] : totalStock;
-            int availBranches = stats[2];
+            int totalStock = stockByProduct.getOrDefault(p.getId(), 0);
             ProductRatingSummary ratingSummary = ratingMap.get(p.getId());
             Double avgRating = ratingSummary != null ? ratingSummary.avgRating() : null;
             Long reviewCount = ratingSummary != null ? ratingSummary.reviewCount() : 0L;
             String groupType = base.groupType() != null && !base.groupType().isBlank() ? base.groupType() : "LAPTOP";
+
+            List<String> images = galleryByProduct.getOrDefault(p.getId(), List.of());
+            if (images.isEmpty() && base.image() != null && !base.image().isBlank()) {
+                images = List.of(base.image().trim());
+            }
+            String coverImage = !images.isEmpty() ? images.get(0) : (base.image() != null ? base.image() : "");
+            Integer warranty = p.getWarrantyMonths() != null && p.getWarrantyMonths() > 0 ? p.getWarrantyMonths() : 12;
 
             result.add(new ResponseProduct(
                     base.id(),
                     base.nameProduct(),
                     base.slug(),
                     base.price(),
+                    warranty,
                     base.specs(),
-                    base.image(),
+                    coverImage,
+                    images,
                     base.description(),
                     base.brandsId(),
                     base.categoriesId(),
@@ -307,13 +316,52 @@ public class ProductServiceImpl implements ProductService {
                     base.categoriesName(),
                     groupType,
                     totalStock,
-                    effectiveLocStock,
-                    availBranches,
                     avgRating,
                     reviewCount
             ));
         }
         return result;
+    }
+
+    private List<String> normalizeGallery(List<String> images, String coverFallback) {
+        LinkedHashSet<String> set = new LinkedHashSet<>();
+        if (images != null) {
+            for (String url : images) {
+                if (url != null && !url.isBlank()) {
+                    set.add(url.trim());
+                }
+            }
+        }
+        if (set.isEmpty() && coverFallback != null && !coverFallback.isBlank()) {
+            set.add(coverFallback.trim());
+        }
+        return new ArrayList<>(set);
+    }
+
+    private void syncProductGallery(Products product, List<String> gallery) {
+        if (product == null || product.getId() == null) return;
+        productImageRepository.deleteByProductId(product.getId());
+        for (int i = 0; i < gallery.size(); i++) {
+            productImageRepository.save(ProductImage.builder()
+                    .product(product)
+                    .imageUrl(gallery.get(i))
+                    .sortOrder(i)
+                    .build());
+        }
+    }
+
+    private int resolveDefaultWarranty(Integer requested, Categories category) {
+        if (requested != null && requested > 0) {
+            return requested;
+        }
+        if (category != null && category.getGroupType() != null) {
+            return switch (category.getGroupType().toUpperCase(Locale.ROOT)) {
+                case "PC" -> 36;
+                case "ACCESSORY" -> 12;
+                default -> 24;
+            };
+        }
+        return 24;
     }
 
     private String generateUniqueSlug(String name) {

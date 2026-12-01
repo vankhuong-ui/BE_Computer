@@ -1,6 +1,7 @@
 package com.example.MyProject.REVIEW.entity;
 
 import com.example.MyProject.AUTH.entity.Account;
+import com.example.MyProject.common.StoreConstants;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -34,8 +35,9 @@ public class RepairBooking {
     @Column(name = "customer_email", length = 150)
     private String customerEmail;
 
+    @Builder.Default
     @Column(name = "branch_name", nullable = false, length = 255)
-    private String branchName;
+    private String branchName = StoreConstants.STORE_NAME;
 
     @Builder.Default
     @Column(name = "service_method", nullable = false, length = 30)

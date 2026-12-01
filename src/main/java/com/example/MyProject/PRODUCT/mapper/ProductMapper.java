@@ -25,6 +25,7 @@ public interface ProductMapper {
     @Mapping(source = "brands.nameBrands", target = "brandsName")
     @Mapping(source = "categories.nameCategories", target = "categoriesName")
     @Mapping(source = "categories.groupType", target = "groupType")
+    @Mapping(target = "images", expression = "java(products.getImage() != null && !products.getImage().isBlank() ? java.util.List.of(products.getImage()) : java.util.List.of())")
     ResponseProduct toReponse(Products products);
 
     @Mapping(target = "brands", ignore = true)

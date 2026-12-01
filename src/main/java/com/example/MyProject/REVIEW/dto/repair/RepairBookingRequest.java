@@ -9,7 +9,6 @@ public record RepairBookingRequest(
         String customerPhone,
         String customerEmail,
         String serviceMethod,
-        String branchName,
         String homeAddress,
         String deviceModel,
         String serviceType,

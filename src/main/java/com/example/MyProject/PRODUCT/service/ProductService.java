@@ -24,8 +24,6 @@ public interface ProductService {
             String keyword,
             BigDecimal minPrice,
             BigDecimal maxPrice,
-            String city,
-            Long branchId,
             Boolean inStockOnly,
             String sortMode,
             int page,

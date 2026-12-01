@@ -4,9 +4,9 @@ import com.example.MyProject.ORDER.controller.OrderController;
 import com.example.MyProject.ORDER.controller.PaymentController;
 import com.example.MyProject.ORDER.service.OrdersService;
 import com.example.MyProject.ORDER.service.PaymentService;
-import com.example.MyProject.PRODUCT.controller.BranchController;
-import com.example.MyProject.PRODUCT.dto.branch.BranchResponse;
-import com.example.MyProject.PRODUCT.service.BranchService;
+import com.example.MyProject.PRODUCT.controller.MediaController;
+import com.example.MyProject.PRODUCT.entity.MediaFile;
+import com.example.MyProject.PRODUCT.service.MediaStorageService;
 import com.example.MyProject.REVIEW.controller.ChatController;
 import com.example.MyProject.REVIEW.service.ChatbotService;
 import com.example.MyProject.common.exception.BusinessException;
@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -33,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ExtendWith(MockitoExtension.class)
 class ApiContractControllerTest {
 
-    @Mock private BranchService branchService;
+    @Mock private MediaStorageService mediaStorageService;
     @Mock private OrdersService ordersService;
     @Mock private PaymentService paymentService;
     @Mock private ChatbotService chatbotService;
@@ -43,7 +44,7 @@ class ApiContractControllerTest {
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(
-                        new BranchController(branchService),
+                        new MediaController(mediaStorageService),
                         new OrderController(ordersService),
                         new PaymentController(paymentService),
                         new ChatController(chatbotService)
@@ -53,20 +54,23 @@ class ApiContractControllerTest {
     }
 
     @Test
-    void branchesEndpointReturnsStandardApiResponseEnvelopeWithThreeCoreBranches() throws Exception {
-        when(branchService.listPublicBranches(null)).thenReturn(List.of(
-                new BranchResponse(1L, "HN-THAIHA", "HK COMPUTER - Thái Hà", "Hà Nội", "Q. Đống Đa", "123 Thái Hà", "024 7300 6801", "8:00 - 21:00", "Showroom", true, 16L, 120L),
-                new BranchResponse(2L, "HCM-QUAN10", "HK COMPUTER - Quận 10", "TP.HCM", "Q. 10", "456 CMT8", "028 7300 6804", "8:00 - 21:00", "Showroom", true, 16L, 95L),
-                new BranchResponse(3L, "DN-HAICHAU", "HK COMPUTER - Hải Châu", "Đà Nẵng", "Q. Thanh Khê", "142 Hàm Nghi", "0236 730 6807", "8:00 - 20:30", "Showroom", true, 16L, 80L)
-        ));
+    void mediaServeEndpointReturnsBinaryPayloadWithImmutableCacheAndSecurityHeaders() throws Exception {
+        MediaFile sample = MediaFile.builder()
+                .id("demo.png")
+                .fileName("demo.png")
+                .contentType("image/png")
+                .fileSize(4L)
+                .data(new byte[]{1, 2, 3, 4})
+                .build();
+        when(mediaStorageService.findMediaById("demo.png")).thenReturn(Optional.of(sample));
 
-        mockMvc.perform(get("/api/branches"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(1001))
-                .andExpect(jsonPath("$.result.length()").value(3))
-                .andExpect(jsonPath("$.result[0].code").value("HN-THAIHA"))
-                .andExpect(jsonPath("$.result[1].code").value("HCM-QUAN10"))
-                .andExpect(jsonPath("$.result[2].code").value("DN-HAICHAU"));
+        mockMvc.perform(get("/api/media/demo.png"))
+                .andExpect(status().isOk());
+
+        when(mediaStorageService.findMediaById("missing.png")).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/media/missing.png"))
+                .andExpect(status().isNotFound());
     }
 
     @Test

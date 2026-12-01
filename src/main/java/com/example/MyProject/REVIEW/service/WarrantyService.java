@@ -14,6 +14,7 @@ public interface WarrantyService {
     WarrantyClaimResponse createClaim(WarrantyClaimRequest request);
     Page<WarrantyClaimResponse> getMyClaims(Pageable pageable);
     Page<WarrantyClaimResponse> getAllClaims(Pageable pageable);
+    Page<WarrantyClaimResponse> getAllClaims(Pageable pageable, String status, String keyword);
     WarrantyClaimResponse updateClaimStatus(Long id, String status, String adminNote);
     long countPendingClaims();
 }

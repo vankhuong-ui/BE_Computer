@@ -15,6 +15,7 @@ import java.util.Optional;
 
 @Repository
 public interface ProductRepository extends JpaRepository<Products, Long> {
+
     @Override
     @EntityGraph(attributePaths = {"brands", "categories"})
     Page<Products> findAll(Pageable pageable);
@@ -41,16 +42,20 @@ public interface ProductRepository extends JpaRepository<Products, Long> {
     List<Products> findByNameProductContainingIgnoreCase(String nameProduct);
 
     @Query(
-            value = "SELECT p FROM Products p LEFT JOIN FETCH p.brands LEFT JOIN FETCH p.categories " +
-                    "WHERE LOWER(p.nameProduct) LIKE LOWER(CONCAT('%', :kw, '%')) " +
-                    "OR LOWER(COALESCE(p.specs, '')) LIKE LOWER(CONCAT('%', :kw, '%')) " +
-                    "OR LOWER(COALESCE(p.brands.nameBrands, '')) LIKE LOWER(CONCAT('%', :kw, '%')) " +
-                    "OR LOWER(COALESCE(p.categories.nameCategories, '')) LIKE LOWER(CONCAT('%', :kw, '%'))",
-            countQuery = "SELECT COUNT(p) FROM Products p LEFT JOIN p.brands LEFT JOIN p.categories " +
-                    "WHERE LOWER(p.nameProduct) LIKE LOWER(CONCAT('%', :kw, '%')) " +
-                    "OR LOWER(COALESCE(p.specs, '')) LIKE LOWER(CONCAT('%', :kw, '%')) " +
-                    "OR LOWER(COALESCE(p.brands.nameBrands, '')) LIKE LOWER(CONCAT('%', :kw, '%')) " +
-                    "OR LOWER(COALESCE(p.categories.nameCategories, '')) LIKE LOWER(CONCAT('%', :kw, '%'))"
+            value = """
+                    SELECT p FROM Products p LEFT JOIN FETCH p.brands b LEFT JOIN FETCH p.categories c
+                    WHERE LOWER(p.nameProduct) LIKE LOWER(CONCAT('%', :kw, '%'))
+                       OR LOWER(COALESCE(p.specs, '')) LIKE LOWER(CONCAT('%', :kw, '%'))
+                       OR LOWER(COALESCE(b.nameBrands, '')) LIKE LOWER(CONCAT('%', :kw, '%'))
+                       OR LOWER(COALESCE(c.nameCategories, '')) LIKE LOWER(CONCAT('%', :kw, '%'))
+                    """,
+            countQuery = """
+                    SELECT COUNT(p) FROM Products p LEFT JOIN p.brands b LEFT JOIN p.categories c
+                    WHERE LOWER(p.nameProduct) LIKE LOWER(CONCAT('%', :kw, '%'))
+                       OR LOWER(COALESCE(p.specs, '')) LIKE LOWER(CONCAT('%', :kw, '%'))
+                       OR LOWER(COALESCE(b.nameBrands, '')) LIKE LOWER(CONCAT('%', :kw, '%'))
+                       OR LOWER(COALESCE(c.nameCategories, '')) LIKE LOWER(CONCAT('%', :kw, '%'))
+                    """
     )
     Page<Products> searchByKeyword(@Param("kw") String keyword, Pageable pageable);
 
@@ -58,109 +63,95 @@ public interface ProductRepository extends JpaRepository<Products, Long> {
     List<Products> findAllWithBrandAndCategory();
 
     @Query(
-            value = "SELECT p FROM Products p LEFT JOIN FETCH p.brands b LEFT JOIN FETCH p.categories c " +
-                    "WHERE (:categoryId IS NULL OR c.id = :categoryId) " +
-                    "AND (:brandId IS NULL OR b.id = :brandId) " +
-                    "AND (:groupType IS NULL OR UPPER(COALESCE(c.groupType, 'LAPTOP')) = :groupType) " +
-                    "AND (:minPrice IS NULL OR p.price >= :minPrice) " +
-                    "AND (:maxPrice IS NULL OR p.price <= :maxPrice) " +
-                    "AND (:keywordPattern IS NULL " +
-                    "     OR LOWER(p.nameProduct) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(p.specs, '')) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern) " +
-                    "AND (:inStockOnly = false OR EXISTS (" +
-                    "     SELECT 1 FROM Inventory i JOIN i.branch br " +
-                    "     WHERE i.products = p AND br.active = true AND i.soluong > 0 " +
-                    "     AND (:branchId IS NULL OR br.id = :branchId) " +
-                    "     AND (:city IS NULL OR LOWER(br.city) = :city)" +
-                    "))",
-            countQuery = "SELECT COUNT(p) FROM Products p LEFT JOIN p.brands b LEFT JOIN p.categories c " +
-                    "WHERE (:categoryId IS NULL OR c.id = :categoryId) " +
-                    "AND (:brandId IS NULL OR b.id = :brandId) " +
-                    "AND (:groupType IS NULL OR UPPER(COALESCE(c.groupType, 'LAPTOP')) = :groupType) " +
-                    "AND (:minPrice IS NULL OR p.price >= :minPrice) " +
-                    "AND (:maxPrice IS NULL OR p.price <= :maxPrice) " +
-                    "AND (:keywordPattern IS NULL " +
-                    "     OR LOWER(p.nameProduct) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(p.specs, '')) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern) " +
-                    "AND (:inStockOnly = false OR EXISTS (" +
-                    "     SELECT 1 FROM Inventory i JOIN i.branch br " +
-                    "     WHERE i.products = p AND br.active = true AND i.soluong > 0 " +
-                    "     AND (:branchId IS NULL OR br.id = :branchId) " +
-                    "     AND (:city IS NULL OR LOWER(br.city) = :city)" +
-                    "))"
+            value = """
+                    SELECT p FROM Products p LEFT JOIN FETCH p.brands b LEFT JOIN FETCH p.categories c
+                    WHERE (:categoryId IS NULL OR c.id = :categoryId)
+                      AND (:brandId IS NULL OR b.id = :brandId)
+                      AND (:groupType IS NULL OR UPPER(COALESCE(c.groupType, 'LAPTOP')) = :groupType)
+                      AND (:minPrice IS NULL OR p.price >= :minPrice)
+                      AND (:maxPrice IS NULL OR p.price <= :maxPrice)
+                      AND (:keywordPattern IS NULL
+                           OR LOWER(p.nameProduct) LIKE :keywordPattern
+                           OR LOWER(COALESCE(p.specs, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern)
+                      AND (:inStockOnly = false OR EXISTS (
+                           SELECT 1 FROM Inventory inv WHERE inv.products = p AND inv.branch.active = true AND inv.soluong > 0
+                      ))
+                    """,
+            countQuery = """
+                    SELECT COUNT(p) FROM Products p LEFT JOIN p.brands b LEFT JOIN p.categories c
+                    WHERE (:categoryId IS NULL OR c.id = :categoryId)
+                      AND (:brandId IS NULL OR b.id = :brandId)
+                      AND (:groupType IS NULL OR UPPER(COALESCE(c.groupType, 'LAPTOP')) = :groupType)
+                      AND (:minPrice IS NULL OR p.price >= :minPrice)
+                      AND (:maxPrice IS NULL OR p.price <= :maxPrice)
+                      AND (:keywordPattern IS NULL
+                           OR LOWER(p.nameProduct) LIKE :keywordPattern
+                           OR LOWER(COALESCE(p.specs, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern)
+                      AND (:inStockOnly = false OR EXISTS (
+                           SELECT 1 FROM Inventory inv WHERE inv.products = p AND inv.branch.active = true AND inv.soluong > 0
+                      ))
+                    """
     )
-    Page<Products> filterCatalogPage(
+    Page<Products> filterSingleStoreCatalog(
             @Param("groupType") String groupType,
             @Param("categoryId") Long categoryId,
             @Param("brandId") Long brandId,
             @Param("keywordPattern") String keywordPattern,
             @Param("minPrice") BigDecimal minPrice,
             @Param("maxPrice") BigDecimal maxPrice,
-            @Param("branchId") Long branchId,
-            @Param("city") String city,
             @Param("inStockOnly") boolean inStockOnly,
             Pageable pageable
     );
 
     @Query(
-            value = "SELECT p FROM Products p LEFT JOIN FETCH p.brands b LEFT JOIN FETCH p.categories c " +
-                    "WHERE (:categoryId IS NULL OR c.id = :categoryId) " +
-                    "AND (:brandId IS NULL OR b.id = :brandId) " +
-                    "AND (:groupType IS NULL OR UPPER(COALESCE(c.groupType, 'LAPTOP')) = :groupType) " +
-                    "AND (:minPrice IS NULL OR p.price >= :minPrice) " +
-                    "AND (:maxPrice IS NULL OR p.price <= :maxPrice) " +
-                    "AND (:keywordPattern IS NULL " +
-                    "     OR LOWER(p.nameProduct) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(p.specs, '')) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern) " +
-                    "AND (:inStockOnly = false OR EXISTS (" +
-                    "     SELECT 1 FROM Inventory i JOIN i.branch br " +
-                    "     WHERE i.products = p AND br.active = true AND i.soluong > 0 " +
-                    "     AND (:branchId IS NULL OR br.id = :branchId) " +
-                    "     AND (:city IS NULL OR LOWER(br.city) = :city)" +
-                    ")) " +
-                    "ORDER BY " +
-                    "CASE WHEN EXISTS (" +
-                    "     SELECT 1 FROM Inventory i1 JOIN i1.branch br1 " +
-                    "     WHERE i1.products = p AND br1.active = true AND i1.soluong > 0 " +
-                    "     AND (:branchId IS NULL OR br1.id = :branchId) " +
-                    "     AND (:city IS NULL OR LOWER(br1.city) = :city)" +
-                    ") THEN 1 ELSE 0 END DESC, " +
-                    "COALESCE((SELECT SUM(CASE WHEN i2.soluong > 0 THEN i2.soluong ELSE 0 END) " +
-                    "     FROM Inventory i2 JOIN i2.branch br2 WHERE i2.products = p AND br2.active = true), 0) DESC, " +
-                    "p.id DESC",
-            countQuery = "SELECT COUNT(p) FROM Products p LEFT JOIN p.brands b LEFT JOIN p.categories c " +
-                    "WHERE (:categoryId IS NULL OR c.id = :categoryId) " +
-                    "AND (:brandId IS NULL OR b.id = :brandId) " +
-                    "AND (:groupType IS NULL OR UPPER(COALESCE(c.groupType, 'LAPTOP')) = :groupType) " +
-                    "AND (:minPrice IS NULL OR p.price >= :minPrice) " +
-                    "AND (:maxPrice IS NULL OR p.price <= :maxPrice) " +
-                    "AND (:keywordPattern IS NULL " +
-                    "     OR LOWER(p.nameProduct) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(p.specs, '')) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern " +
-                    "     OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern) " +
-                    "AND (:inStockOnly = false OR EXISTS (" +
-                    "     SELECT 1 FROM Inventory i JOIN i.branch br " +
-                    "     WHERE i.products = p AND br.active = true AND i.soluong > 0 " +
-                    "     AND (:branchId IS NULL OR br.id = :branchId) " +
-                    "     AND (:city IS NULL OR LOWER(br.city) = :city)" +
-                    "))"
+            value = """
+                    SELECT p FROM Products p LEFT JOIN FETCH p.brands b LEFT JOIN FETCH p.categories c
+                    WHERE (:categoryId IS NULL OR c.id = :categoryId)
+                      AND (:brandId IS NULL OR b.id = :brandId)
+                      AND (:groupType IS NULL OR UPPER(COALESCE(c.groupType, 'LAPTOP')) = :groupType)
+                      AND (:minPrice IS NULL OR p.price >= :minPrice)
+                      AND (:maxPrice IS NULL OR p.price <= :maxPrice)
+                      AND (:keywordPattern IS NULL
+                           OR LOWER(p.nameProduct) LIKE :keywordPattern
+                           OR LOWER(COALESCE(p.specs, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern)
+                      AND (:inStockOnly = false OR EXISTS (
+                           SELECT 1 FROM Inventory inv WHERE inv.products = p AND inv.branch.active = true AND inv.soluong > 0
+                      ))
+                    ORDER BY
+                      CASE WHEN EXISTS (SELECT 1 FROM Inventory i1 WHERE i1.products = p AND i1.branch.active = true AND i1.soluong > 0) THEN 1 ELSE 0 END DESC,
+                      COALESCE((SELECT SUM(i2.selled) FROM Inventory i2 WHERE i2.products = p AND i2.branch.active = true), 0) DESC,
+                      p.id DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(p) FROM Products p LEFT JOIN p.brands b LEFT JOIN p.categories c
+                    WHERE (:categoryId IS NULL OR c.id = :categoryId)
+                      AND (:brandId IS NULL OR b.id = :brandId)
+                      AND (:groupType IS NULL OR UPPER(COALESCE(c.groupType, 'LAPTOP')) = :groupType)
+                      AND (:minPrice IS NULL OR p.price >= :minPrice)
+                      AND (:maxPrice IS NULL OR p.price <= :maxPrice)
+                      AND (:keywordPattern IS NULL
+                           OR LOWER(p.nameProduct) LIKE :keywordPattern
+                           OR LOWER(COALESCE(p.specs, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern)
+                      AND (:inStockOnly = false OR EXISTS (
+                           SELECT 1 FROM Inventory inv WHERE inv.products = p AND inv.branch.active = true AND inv.soluong > 0
+                      ))
+                    """
     )
-    Page<Products> filterCatalogFeaturedPage(
+    Page<Products> filterSingleStoreFeatured(
             @Param("groupType") String groupType,
             @Param("categoryId") Long categoryId,
             @Param("brandId") Long brandId,
             @Param("keywordPattern") String keywordPattern,
             @Param("minPrice") BigDecimal minPrice,
             @Param("maxPrice") BigDecimal maxPrice,
-            @Param("branchId") Long branchId,
-            @Param("city") String city,
             @Param("inStockOnly") boolean inStockOnly,
             Pageable pageable
     );

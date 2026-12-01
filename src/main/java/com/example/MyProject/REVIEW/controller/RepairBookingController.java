@@ -43,10 +43,16 @@ public class RepairBookingController extends BaseController {
     @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<Page<RepairBookingResponse>> getAllBookings(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String serviceMethod,
+            @RequestParam(required = false) String keyword
     ) {
         PageRequest pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-        return successDataResponse("Lấy danh sách lịch hẹn thành công!", repairBookingService.getAllBookings(pageable));
+        return successDataResponse(
+                "Lấy danh sách lịch hẹn thành công!",
+                repairBookingService.getAllBookings(pageable, status, serviceMethod, keyword)
+        );
     }
 
     // 4. Admin cập nhật trạng thái lịch hẹn & ghi chú kỹ thuật viên

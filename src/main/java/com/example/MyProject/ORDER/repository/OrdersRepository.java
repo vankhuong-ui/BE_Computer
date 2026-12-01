@@ -105,6 +105,49 @@ public interface OrdersRepository extends JpaRepository<Orders, Long> {
     """)
     Page<Long> findAllOrderIds(Pageable pageable);
 
+    @Query(
+            value = """
+                SELECT o.id
+                FROM Orders o
+                WHERE (:status IS NULL OR UPPER(o.status) = :status)
+                  AND (
+                    :keyword IS NULL
+                    OR (:orderId IS NOT NULL AND o.id = :orderId)
+                    OR LOWER(COALESCE(o.receiverName, '')) LIKE CONCAT('%', :keyword, '%')
+                    OR LOWER(COALESCE(o.receiverPhone, '')) LIKE CONCAT('%', :keyword, '%')
+                    OR EXISTS (
+                        SELECT oi.id
+                        FROM OrderItem oi
+                        WHERE oi.order = o
+                          AND LOWER(COALESCE(oi.products.nameProduct, '')) LIKE CONCAT('%', :keyword, '%')
+                    )
+                  )
+                """,
+            countQuery = """
+                SELECT COUNT(o.id)
+                FROM Orders o
+                WHERE (:status IS NULL OR UPPER(o.status) = :status)
+                  AND (
+                    :keyword IS NULL
+                    OR (:orderId IS NOT NULL AND o.id = :orderId)
+                    OR LOWER(COALESCE(o.receiverName, '')) LIKE CONCAT('%', :keyword, '%')
+                    OR LOWER(COALESCE(o.receiverPhone, '')) LIKE CONCAT('%', :keyword, '%')
+                    OR EXISTS (
+                        SELECT oi.id
+                        FROM OrderItem oi
+                        WHERE oi.order = o
+                          AND LOWER(COALESCE(oi.products.nameProduct, '')) LIKE CONCAT('%', :keyword, '%')
+                    )
+                  )
+                """
+    )
+    Page<Long> findOrderIdsByFilters(
+            @Param("status") String status,
+            @Param("keyword") String keyword,
+            @Param("orderId") Long orderId,
+            Pageable pageable
+    );
+
     @Query("""
         SELECT DISTINCT o
         FROM Orders o
@@ -136,6 +179,7 @@ public interface OrdersRepository extends JpaRepository<Orders, Long> {
         LEFT JOIN FETCH o.useraddresses ua
         LEFT JOIN FETCH o.pickupBranch
         LEFT JOIN FETCH o.orderItems oi
+        LEFT JOIN FETCH oi.branch
         LEFT JOIN FETCH oi.products p
         LEFT JOIN FETCH p.categories
         ORDER BY o.id DESC

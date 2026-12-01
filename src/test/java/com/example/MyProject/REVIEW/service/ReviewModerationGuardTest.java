@@ -39,8 +39,10 @@ class ReviewModerationGuardTest {
         assertThatThrownBy(() -> guard.validateAndSanitize("Shop lam an ngu vl, hang rac ruoi"))
                 .isInstanceOf(BusinessException.class);
 
-        assertThatThrownBy(() -> guard.validateAndSanitize("Bán hàng lừa đảo khách hàng"))
-                .isInstanceOf(BusinessException.class);
+        assertThat(guard.validateAndSanitize("Bán hàng lừa đảo khách hàng"))
+                .contains("lừa đảo");
+        assertThat(guard.validateAndSanitize("Sản phẩm được quảng cáo là hàng mới nhưng máy tôi nhận là hàng dựng."))
+                .contains("hàng dựng");
 
         assertThatThrownBy(() -> guard.validateAndSanitize("What the fuck terrible bullshit"))
                 .isInstanceOf(BusinessException.class);
@@ -65,14 +67,18 @@ class ReviewModerationGuardTest {
     }
 
     @Test
-    void blocksExternalSpamLinksAndCompetitorMentions() {
+    void blocksExternalSpamLinksButAllowsRetailerComparisons() {
         assertThatThrownBy(() -> guard.validateAndSanitize("Mua giá rẻ hơn tại https://example.com/km"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("đường dẫn liên kết");
 
-        assertThatThrownBy(() -> guard.validateAndSanitize("Qua cellphones mua rẻ hơn nhiều anh em ơi"))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("đơn vị bán lẻ khác");
+        assertThat(guard.validateAndSanitize("Qua cellphones mua rẻ hơn nhiều anh em ơi"))
+                .contains("cellphones");
+
+        assertThat(guard.validateAndSanitize("Ở GearVN giá thấp hơn nhưng trải nghiệm tại HK COMPUTER tốt."))
+                .contains("GearVN");
+        assertThat(guard.validateAndSanitize("Ở Shopee.vn giá thấp hơn nhưng dịch vụ tại cửa hàng tốt."))
+                .contains("Shopee.vn");
     }
 
     @Test

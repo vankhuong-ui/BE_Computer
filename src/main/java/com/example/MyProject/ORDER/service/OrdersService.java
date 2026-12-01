@@ -13,6 +13,7 @@ public interface OrdersService {
     void createOrser(OrdersRequest ordersRequest);
     void updateOrderAddresses(Long id, Long addressesid);
     Page<OrdersResponse> getAllOrders(Pageable pageable);
+    Page<OrdersResponse> getAllOrders(Pageable pageable, String status, String keyword);
     List<OrdersResponse> showOrders();
     void updateStatus(Long id, String status);
     OrdersResponse searchOrder(Long id);

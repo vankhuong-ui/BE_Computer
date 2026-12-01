@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.text.Normalizer;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,7 +19,7 @@ import java.util.regex.Pattern;
 /**
  * 2-layer review & comment moderation guard:
  * - Layer 1 (deterministic, zero-latency): Vietnamese/English profanity, personal insults,
- *   punctuation/leetspeak obfuscation, spam links, and competitor promotion detection
+ *   punctuation/leetspeak obfuscation and spam links
  *   while preserving polite 1-2 star constructive product feedback.
  * - Layer 2 (optional AI classification via Groq when review.moderation.ai-enabled=true):
  *   catches subtle personal attacks with safe fail-open behavior.
@@ -38,9 +37,6 @@ public class ReviewModerationGuard {
     public static final String SPAM_LINK_REJECT_MESSAGE =
             "Nội dung đánh giá không được chứa đường dẫn liên kết bên ngoài hoặc tin nhắn rác.";
 
-    public static final String COMPETITOR_REJECT_MESSAGE =
-            "Nội dung đánh giá không được chứa nội dung quảng cáo hoặc nhắc đến đơn vị bán lẻ khác.";
-
     public static final String MEANINGLESS_REJECT_MESSAGE =
             "Nội dung nhận xét quá ngắn hoặc không có ý nghĩa. Vui lòng chia sẻ trải nghiệm thực tế của bạn.";
 
@@ -49,7 +45,7 @@ public class ReviewModerationGuard {
     private static final Pattern PUNCT_BETWEEN_CHARS = Pattern.compile("(?<=\\p{L})[._*\\-~+|/\\\\^]+(?=\\p{L})", Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern SPACED_SINGLE_LETTERS = Pattern.compile("(?<!\\p{L})(\\p{L})(?:\\s+(\\p{L})){2,}(?!\\p{L})", Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern EXTERNAL_LINK_PATTERN = Pattern.compile(
-            "(?i)(https?://|www\\.|zalo\\.me/|t\\.me/|bit\\.ly/|tinyurl\\.com/|shopee\\.vn|lazada\\.vn|tiki\\.vn)"
+            "(?i)(https?://|www\\.|zalo\\.me/|t\\.me/|bit\\.ly/|tinyurl\\.com/|(?:shopee|lazada|tiki)\\.vn/)"
     );
     private static final Pattern ALNUM_CHAR = Pattern.compile("[\\p{L}\\p{N}]", Pattern.UNICODE_CHARACTER_CLASS);
 
@@ -62,9 +58,8 @@ public class ReviewModerationGuard {
             "lồn", "cặc", "buồi", "địt", "đụ", "đéo", "đĩ",
             "ngu", "đồ ngu", "thằng ngu", "bọn ngu", "lũ ngu", "con ngu",
             "cút", "xéo", "chó đẻ", "óc chó", "con chó", "đồ chó", "thằng chó", "lũ chó",
-            "khốn nạn", "mất dạy", "vô học", "rác rưởi", "shop rác", "hàng rác", "đồ rác",
-            "bẩn thỉu", "đê tiện", "vô liêm sỉ",
-            "lừa đảo", "treo đầu dê", "ăn cướp", "hàng giả", "hàng nhái", "hàng dựng", "hàng lởm"
+            "khốn nạn", "mất dạy", "vô học", "rác rưởi", "shop rác", "đồ rác",
+            "bẩn thỉu", "đê tiện", "vô liêm sỉ"
     );
 
     /**
@@ -76,7 +71,7 @@ public class ReviewModerationGuard {
             "dm", "dkm", "dmm", "dcm", "dcmn", "djt",
             "vcl", "vl", "vkl", "cl", "cc", "clgt", "ccc", "cmn", "cmnr", "vler", "vlon",
             "wtf", "stfu", "fuck", "fucking", "fucker", "fvck", "fck", "bitch", "asshole",
-            "shit", "bullshit", "bastard", "dick", "pussy", "cunt", "scam", "scammer"
+            "shit", "bullshit", "bastard", "dick", "pussy", "cunt"
     );
 
     /**
@@ -88,13 +83,11 @@ public class ReviewModerationGuard {
             "thang ngu", "bon ngu", "lu ngu",
             "shop ngu", "nhan vien ngu", "ky thuat ngu", "lam an ngu", "tu van ngu", "phuc vu ngu",
             "ngu qua", "ngu lam", "ngu ngoc", "ngu dot", "ngu si", "ngu xu", "ngu hoc", "cuc ngu", "sieu ngu", "ngu nhu",
-            "khon nan", "mat day", "vo hoc", "vo van hoa", "rac ruoi", "shop rac", "hang rac", "cua hang rac",
-            "lua dao", "shop lua", "cua hang lua", "an cuop", "treo dau de", "hang gia", "hang nhai",
+            "khon nan", "mat day", "vo hoc", "vo van hoa", "rac ruoi", "shop rac", "cua hang rac",
             "dau buoi", "vai lon", "vai cac", "vai ca lon",
             "nhu lon", "nhu buoi", "nhu cc", "nhu cl", "nhu cut", "an cut", "cut ngay", "bien di"
     );
 
-    private final List<String> blockedCompetitors;
     private final RestClient restClient;
     private final boolean aiEnabled;
     private final String groqApiKey;
@@ -103,23 +96,12 @@ public class ReviewModerationGuard {
 
     @Autowired
     public ReviewModerationGuard(
-            @Value("${chatbot.blocked-competitors:" + ChatbotGuardrail.DEFAULT_BLOCKED_COMPETITORS + "}")
-            String blockedCompetitorsCsv,
             @Value("${review.moderation.ai-enabled:false}") boolean aiEnabled,
             @Value("${groq.api.key:}") String groqApiKey,
             @Value("${groq.api.url:https://api.groq.com/openai/v1/chat/completions}") String groqApiUrl,
             @Value("${groq.model:qwen/qwen3.8-27b}") String groqModel,
             @Autowired(required = false) RestClient restClient
     ) {
-        this.blockedCompetitors = Arrays.stream(
-                        (blockedCompetitorsCsv == null || blockedCompetitorsCsv.isBlank()
-                                ? ChatbotGuardrail.DEFAULT_BLOCKED_COMPETITORS
-                                : blockedCompetitorsCsv).split(","))
-                .map(ChatbotGuardrail::normalize)
-                .map(ChatbotGuardrail::toAlnumSpace)
-                .filter(s -> !s.isBlank())
-                .distinct()
-                .toList();
         this.aiEnabled = aiEnabled;
         this.groqApiKey = groqApiKey;
         this.groqApiUrl = groqApiUrl;
@@ -128,7 +110,7 @@ public class ReviewModerationGuard {
     }
 
     public ReviewModerationGuard() {
-        this(ChatbotGuardrail.DEFAULT_BLOCKED_COMPETITORS, false, "", "", "", null);
+        this(false, "", "", "", null);
     }
 
     /**
@@ -206,13 +188,7 @@ public class ReviewModerationGuard {
             return Optional.of(PROFANITY_REJECT_MESSAGE);
         }
 
-        // 4. Competitor store mention check
-        if (containsAnyWordOrPhrase(plainAccentFree, blockedCompetitors)) {
-            log.info("Review blocked: mentions competitor store");
-            return Optional.of(COMPETITOR_REJECT_MESSAGE);
-        }
-
-        // 5. Optional Layer 2: AI contextual moderation (fail-open if disabled or unreachable)
+        // 4. Optional Layer 2: AI contextual moderation (fail-open if disabled or unreachable)
         if (aiEnabled && restClient != null && groqApiKey != null && !groqApiKey.isBlank() && trimmed.length() >= 12) {
             if (isFlaggedByAiSafely(trimmed)) {
                 log.info("Review blocked by Layer-2 AI moderation");
@@ -308,8 +284,8 @@ public class ReviewModerationGuard {
                             Map.of(
                                     "role", "system",
                                     "content", "Bạn là bộ kiểm duyệt bình luận sản phẩm công nghệ. "
-                                            + "Trả lời ĐÚNG 1 từ: ALLOW nếu là khen hoặc góp ý/chê chất lượng sản phẩm lịch sự; "
-                                            + "BLOCK nếu chứa chửi thề, xúc phạm nhân phẩm, công kích cá nhân, vu khống lừa đảo hoặc spam."
+                                            + "Trả lời ĐÚNG 1 từ: ALLOW nếu là khen, phê bình sản phẩm/dịch vụ hoặc so sánh cửa hàng một cách lịch sự; "
+                                            + "BLOCK chỉ khi chứa chửi thề, xúc phạm/công kích cá nhân, đe dọa hoặc spam."
                             ),
                             Map.of("role", "user", "content", comment)
                     )

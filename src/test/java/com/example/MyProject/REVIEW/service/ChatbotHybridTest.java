@@ -1,5 +1,7 @@
 package com.example.MyProject.REVIEW.service;
 
+import com.example.MyProject.AUTH.service.RedisRateLimiterService;
+import com.example.MyProject.AUTH.service.RedisRateLimiterService.RateLimitDecision;
 import com.example.MyProject.PRODUCT.entity.Brands;
 import com.example.MyProject.PRODUCT.entity.Categories;
 import com.example.MyProject.PRODUCT.entity.Inventory;
@@ -20,16 +22,23 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -46,6 +55,9 @@ class ChatbotHybridTest {
     @Mock
     private InventoryService inventoryService;
 
+    @Mock
+    private RedisRateLimiterService rateLimiterService;
+
     private MockRestServiceServer mockServer;
     private ChatbotGuardrail guardrail;
     private ChatbotServiceImpl chatbotService;
@@ -57,6 +69,62 @@ class ChatbotHybridTest {
         RestClient restClient = builder.build();
         guardrail = new ChatbotGuardrail();
         chatbotService = new ChatbotServiceImpl(productService, inventoryService, restClient, guardrail);
+        ReflectionTestUtils.setField(chatbotService, "rateLimiterService", rateLimiterService);
+    }
+
+    @Test
+    void rotatingClientSessionIdsDoesNotBypassTheIpRateLimit() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "gsk_test_123");
+        when(rateLimiterService.checkRequest(
+                startsWith("chat:ip:"), eq(60), eq(Duration.ofMinutes(1))))
+                .thenReturn(RateLimitDecision.LIMITED);
+
+        String firstReply = chatbotService.chatFromClient("Xin chào", "session-one", "203.0.113.8");
+        String secondReply = chatbotService.chatFromClient("Xin chào", "session-two", "203.0.113.8");
+
+        assertThat(firstReply).contains("gửi tin nhắn hơi nhanh");
+        assertThat(secondReply).contains("gửi tin nhắn hơi nhanh");
+        verify(rateLimiterService, times(2)).checkRequest(
+                startsWith("chat:ip:"), eq(60), eq(Duration.ofMinutes(1)));
+        verify(rateLimiterService, never()).checkRequest(
+                startsWith("chat:session:"), eq(15), eq(Duration.ofMinutes(1)));
+        mockServer.verify();
+    }
+
+    @Test
+    void groqChatFailsClosedWhenRedisLimiterIsNotConfigured() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "gsk_test_123");
+        ReflectionTestUtils.setField(chatbotService, "rateLimiterService", null);
+
+        String reply = chatbotService.chatFromClient("Xin chào", "session-one", "203.0.113.8");
+
+        assertThat(reply).contains("tạm thời không sẵn sàng");
+        mockServer.verify();
+    }
+
+    @Test
+    void groqChatReportsRedisUnavailabilityInsteadOfMislabelingItAsRateLimited() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "gsk_test_123");
+        when(rateLimiterService.checkRequest(
+                startsWith("chat:ip:"), eq(60), eq(Duration.ofMinutes(1))))
+                .thenReturn(RateLimitDecision.UNAVAILABLE);
+
+        String reply = chatbotService.chatFromClient("Xin chào", "session-one", "203.0.113.8");
+
+        assertThat(reply).contains("tạm thời không sẵn sàng");
+        assertThat(reply).doesNotContain("gửi tin nhắn hơi nhanh");
+        mockServer.verify();
+    }
+
+    @Test
+    void localFaqFallbackStillWorksWithoutRedisOrGroq() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "");
+        ReflectionTestUtils.setField(chatbotService, "rateLimiterService", null);
+
+        String reply = chatbotService.chatFromClient("Địa chỉ showroom ở đâu?", "session-one", null);
+
+        assertThat(reply).contains("123 Thái Hà").contains("1800 6889");
+        verify(productService, never()).findAllCatalogProductsWithBrandAndCategory();
     }
 
     @Test
@@ -181,8 +249,41 @@ class ChatbotHybridTest {
         String repairReply = chatbotService.chat("Mình muốn đặt lịch sửa chữa laptop tận nơi");
         assertThat(repairReply).contains("tận nơi").contains("index.html#repair-center");
 
-        String paymentReply = chatbotService.chat("Thanh toán qua SePay VietQR thế nào?");
-        assertThat(paymentReply).contains("VietQR SePay").contains("checkout.html");
+        String paymentReply = chatbotService.chat("Thanh toán qua VietQR thế nào?");
+        assertThat(paymentReply).contains("VietQR").contains("checkout.html");
+    }
+
+    @Test
+    void zeroKeyLocalFallbackAnswersShowroomAddressHoursAndHotlineWithoutCatalogLookup() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "");
+
+        String reply = chatbotService.chat("Địa chỉ showroom ở đâu? Giờ mở cửa mấy giờ? Hotline là gì?");
+
+        assertThat(reply)
+                .contains("123 Thái Hà")
+                .contains("1800 6889")
+                .contains("08:00 - 21:00")
+                .contains("index.html#repair-center");
+        verify(productService, never()).findAllCatalogProductsWithBrandAndCategory();
+    }
+
+    @Test
+    void groqContextIncludesAuthoritativeShowroomAddressHoursAndHotline() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "gsk_test_123");
+
+        mockServer.expect(requestTo(GROQ_URL))
+                .andExpect(content().string(containsString("123 Thái Hà, P. Trung Liệt, Q. Đống Đa, Hà Nội")))
+                .andExpect(content().string(containsString("1800 6889")))
+                .andExpect(content().string(containsString("08:00 - 21:00 (Tất cả các ngày trong tuần)")))
+                .andRespond(withSuccess(
+                        "{\"choices\":[{\"message\":{\"content\":\"Showroom ở 123 Thái Hà, hotline 1800 6889, mở cửa 08:00 - 21:00 ạ.\"}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        String reply = chatbotService.chat("Shop mở cửa mấy giờ và liên hệ số nào?");
+
+        assertThat(reply).contains("1800 6889");
+        verify(productService, never()).findAllCatalogProductsWithBrandAndCategory();
+        mockServer.verify();
     }
 
     @Test
@@ -208,6 +309,37 @@ class ChatbotHybridTest {
         String reply = chatbotService.chat("Tư vấn giúp mình laptop Asus Vivobook");
 
         assertThat(reply).contains("Laptop Asus Vivobook 15").contains("detailproductuser.html?id=5");
+        mockServer.verify();
+    }
+
+    @Test
+    void conversationHistoryIsSentAsSeparateMessagesNotStoreFacts() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "gsk_test_123");
+        RedisRateLimiterService rateLimiterService = mock(RedisRateLimiterService.class);
+        when(rateLimiterService.getChatHistory("session_123"))
+                .thenReturn(List.of("Khách: Bạn còn Laptop Dell không?", "HK: Mình sẽ kiểm tra giúp bạn."));
+        ReflectionTestUtils.setField(chatbotService, "rateLimiterService", rateLimiterService);
+
+        mockServer.expect(requestTo(GROQ_URL))
+                .andExpect(jsonPath("$.messages[0].role").value("system"))
+                .andExpect(jsonPath("$.messages[1].role").value("user"))
+                .andExpect(jsonPath("$.messages[1].content").value("Bạn còn Laptop Dell không?"))
+                .andExpect(jsonPath("$.messages[2].role").value("assistant"))
+                .andExpect(jsonPath("$.messages[2].content").value("Mình sẽ kiểm tra giúp bạn."))
+                .andExpect(jsonPath("$.messages[3].role").value("user"))
+                .andExpect(jsonPath("$.messages[3].content").value("Xin chào shop"))
+                .andExpect(content().string(not(containsString("NGỮ CẢNH HỘI THOẠI GẦN ĐÂY"))))
+                .andRespond(withSuccess(
+                        "{\"choices\":[{\"message\":{\"content\":\"Chào bạn! Mình có thể hỗ trợ tìm sản phẩm.\"}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        String reply = chatbotService.chat("Xin chào shop", "session_123");
+
+        assertThat(reply).contains("Chào bạn");
+        verify(rateLimiterService).appendChatExchange(
+                "session_123",
+                "Xin chào shop",
+                "Chào bạn! Mình có thể hỗ trợ tìm sản phẩm.");
         mockServer.verify();
     }
 
@@ -282,35 +414,18 @@ class ChatbotHybridTest {
     }
 
     @Test
-    void cityInventoryQueryReportsExactStockAtRequestedCityAndOtherBranches() {
+    void singleStoreInventoryQueryReportsExactStockAtShowroom() {
         Products dell5500 = createProduct(9L, "Laptop Dell Latitude 5500", "Dell", "Laptop",
                 new BigDecimal("8490000"), "Core i5 | 16GB | 512GB SSD", "Laptop văn phòng");
 
-        com.example.MyProject.PRODUCT.entity.Branch hn = new com.example.MyProject.PRODUCT.entity.Branch();
-        hn.setId(1L);
-        hn.setName("HK COMPUTER - Thái Hà");
-        hn.setCity("Hà Nội");
-        hn.setActive(true);
-
-        com.example.MyProject.PRODUCT.entity.Branch dn = new com.example.MyProject.PRODUCT.entity.Branch();
-        dn.setId(3L);
-        dn.setName("HK COMPUTER - Hải Châu");
-        dn.setCity("Đà Nẵng");
-        dn.setActive(true);
-
-        Inventory invHn = createInventory(dell5500, 7);
-        invHn.setBranch(hn);
-        Inventory invDn = createInventory(dell5500, 0);
-        invDn.setBranch(dn);
+        Inventory inv = createInventory(dell5500, 7);
 
         when(productService.findAllCatalogProductsWithBrandAndCategory()).thenReturn(List.of(dell5500));
-        when(inventoryService.findInventoriesByProductIds(anyList())).thenReturn(List.of(invHn, invDn));
+        when(inventoryService.findInventoriesByProductIds(anyList())).thenReturn(List.of(inv));
 
-        String replyHn = chatbotService.chat("Dell Latitude 5500 ở Hà Nội còn hàng không?");
-        assertThat(replyHn).contains("Còn 7 sản phẩm tại Hà Nội");
-
-        String replyDn = chatbotService.chat("Dell Latitude 5500 tại Đà Nẵng còn không?");
-        assertThat(replyDn).contains("Tạm hết tại Đà Nẵng").contains("Hà Nội (7)");
+        String reply = chatbotService.chat("Dell Latitude 5500 còn hàng tại showroom không?");
+        assertThat(reply).contains("Còn hàng (7 sản phẩm)");
+        assertThat(reply).doesNotContain("08:00");
     }
 
     private Products createProduct(

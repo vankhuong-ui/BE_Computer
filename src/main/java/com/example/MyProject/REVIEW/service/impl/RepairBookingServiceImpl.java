@@ -10,12 +10,12 @@ import com.example.MyProject.REVIEW.entity.RepairBooking;
 import com.example.MyProject.REVIEW.repository.RepairBookingRepository;
 import com.example.MyProject.REVIEW.service.RepairBookingService;
 import com.example.MyProject.common.PhoneValidator;
+import com.example.MyProject.common.SecurityUtils;
+import com.example.MyProject.common.StoreConstants;
 import com.example.MyProject.common.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,27 +24,35 @@ import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 @Service
 public class RepairBookingServiceImpl implements RepairBookingService {
 
     private final RepairBookingRepository repairBookingRepository;
-    private final BranchService branchService;
     private final WebNotificationService webNotificationService;
+    private final BranchService branchService;
 
     @Autowired
     public RepairBookingServiceImpl(
             RepairBookingRepository repairBookingRepository,
-            BranchService branchService,
-            WebNotificationService webNotificationService
+            WebNotificationService webNotificationService,
+            BranchService branchService
     ) {
         this.repairBookingRepository = repairBookingRepository;
-        this.branchService = branchService;
         this.webNotificationService = webNotificationService;
+        this.branchService = branchService;
     }
 
-    public RepairBookingServiceImpl(RepairBookingRepository repairBookingRepository, BranchService branchService) {
-        this(repairBookingRepository, branchService, null);
+    public RepairBookingServiceImpl(
+            RepairBookingRepository repairBookingRepository,
+            WebNotificationService webNotificationService
+    ) {
+        this(repairBookingRepository, webNotificationService, null);
+    }
+
+    public RepairBookingServiceImpl(RepairBookingRepository repairBookingRepository) {
+        this(repairBookingRepository, null, null);
     }
 
     @Transactional
@@ -64,20 +72,9 @@ public class RepairBookingServiceImpl implements RepairBookingService {
             throw new BusinessException("Hình thức sửa chữa không hợp lệ");
         }
 
-        String resolvedBranch = request.branchName() != null ? request.branchName().trim() : "";
         String resolvedHomeAddr = request.homeAddress() != null ? request.homeAddress().trim() : "";
-
-        if ("AT_HOME".equals(method)) {
-            if (resolvedHomeAddr.isBlank()) {
-                throw new BusinessException("Vui lòng nhập địa chỉ để kỹ thuật viên đến tận nơi");
-            }
-            resolvedBranch = "Sửa tại nhà — " + resolvedHomeAddr;
-        } else {
-            if (resolvedBranch.isBlank()) {
-                throw new BusinessException("Vui lòng chọn chi nhánh tiếp nhận");
-            }
-            Branch branch = branchService.requireActiveBranchByCodeOrName(resolvedBranch);
-            resolvedBranch = branch.getName();
+        if ("AT_HOME".equals(method) && resolvedHomeAddr.isBlank()) {
+            throw new BusinessException("Vui lòng nhập địa chỉ để kỹ thuật viên đến tận nơi");
         }
 
         if (request.deviceModel() == null || request.deviceModel().isBlank()) {
@@ -91,11 +88,11 @@ public class RepairBookingServiceImpl implements RepairBookingService {
             throw new BusinessException("Ngày và giờ hẹn phải nằm trong tương lai");
         }
 
-        Account currentAccount = null;
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof Account acc) {
-            currentAccount = acc;
-        }
+        Account currentAccount = SecurityUtils.findCurrentAccount().orElse(null);
+        Branch primaryBranch = branchService != null ? branchService.getPrimaryBranch() : null;
+        String resolvedBranchName = (primaryBranch != null && primaryBranch.getName() != null && !primaryBranch.getName().isBlank())
+                ? primaryBranch.getName()
+                : StoreConstants.STORE_NAME;
 
         RepairBooking booking = RepairBooking.builder()
                 .account(currentAccount)
@@ -104,8 +101,8 @@ public class RepairBookingServiceImpl implements RepairBookingService {
                 .customerEmail(request.customerEmail() != null && !request.customerEmail().isBlank()
                         ? request.customerEmail().trim()
                         : (currentAccount != null ? currentAccount.getGmail() : null))
+                .branchName(resolvedBranchName)
                 .serviceMethod(method)
-                .branchName(resolvedBranch)
                 .homeAddress(resolvedHomeAddr.isBlank() ? null : resolvedHomeAddr)
                 .deviceModel(request.deviceModel().trim())
                 .serviceType(request.serviceType() != null && !request.serviceType().isBlank()
@@ -141,14 +138,48 @@ public class RepairBookingServiceImpl implements RepairBookingService {
     @Transactional(readOnly = true)
     @Override
     public Page<RepairBookingResponse> getMyBookings(Pageable pageable) {
-        Account account = (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        Account account = SecurityUtils.requireCurrentAccount();
         return repairBookingRepository.findByAccountId(account.getId(), pageable).map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
     @Override
     public Page<RepairBookingResponse> getAllBookings(Pageable pageable) {
-        return repairBookingRepository.findAll(pageable).map(this::toResponse);
+        return getAllBookings(pageable, null, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public Page<RepairBookingResponse> getAllBookings(
+            Pageable pageable, String status, String serviceMethod, String keyword) {
+        String normalizedStatus = normalizeFilter(status, Set.of(
+                "PENDING", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED"), "trạng thái lịch sửa chữa");
+        String normalizedMethod = normalizeFilter(serviceMethod, Set.of("AT_STORE", "AT_HOME"), "hình thức sửa chữa");
+        String normalizedKeyword = normalizeSearchKeyword(keyword);
+        return repairBookingRepository.searchAdminBookings(
+                normalizedStatus, normalizedMethod, normalizedKeyword, pageable).map(this::toResponse);
+    }
+
+    private String normalizeFilter(String value, Set<String> allowedValues, String label) {
+        if (value == null || value.isBlank() || "ALL".equalsIgnoreCase(value.trim())) {
+            return null;
+        }
+        String normalized = value.trim().toUpperCase(Locale.ROOT);
+        if (!allowedValues.contains(normalized)) {
+            throw new BusinessException("Bộ lọc " + label + " không hợp lệ");
+        }
+        return normalized;
+    }
+
+    private String normalizeSearchKeyword(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return null;
+        }
+        String normalized = keyword.trim().toLowerCase(Locale.ROOT);
+        if (normalized.length() > 100) {
+            throw new BusinessException("Từ khóa tìm kiếm không được vượt quá 100 ký tự");
+        }
+        return normalized;
     }
 
     @Transactional
@@ -242,7 +273,6 @@ public class RepairBookingServiceImpl implements RepairBookingService {
                 b.getCustomerPhone(),
                 b.getCustomerEmail(),
                 b.getServiceMethod(),
-                b.getBranchName(),
                 b.getHomeAddress(),
                 b.getDeviceModel(),
                 b.getServiceType(),

@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
@@ -105,10 +106,9 @@ public class SecurityConfig {
                         // --------------------------------
                         // Public APIs
                         // --------------------------------
+                        .requestMatchers(HttpMethod.GET, "/api/media/**", "/api/branches").permitAll()
                         .requestMatchers(
-                                "/api/branches",
                                 "/api/inventory/{id_product}/user",
-                                "/api/inventory/{id_product}/branches",
                                 "/api/brands",
                                 "/api/brands/search",
                                 "/api/categories",
