@@ -1,186 +1,58 @@
-# 02. Thiết Kế Cơ Sở Dữ Liệu (PostgreSQL & Flyway `V1` → `V20`)
+# 02. Cơ sở dữ liệu — PostgreSQL và Flyway V1–V24
 
-Hệ thống sử dụng **PostgreSQL 16** kết hợp **Flyway Migration** tự động kiểm tra và nâng cấp lược đồ (`V1` → `V20`). Tổng cộng ứng dụng hiện ánh xạ và vận hành trên **15 bảng nghiệp vụ đang hoạt động** chia thành 4 phân hệ rõ ràng (bảng `vouchers` đã được gỡ tại `V20__focus_core_branches_and_drop_vouchers.sql`, còn bảng lịch sử `supports` từ `V12` được giữ yên trong DB để bảo toàn checksum lịch sử Flyway nhưng không còn ánh xạ Entity/API).
+Schema được quản lý bằng Flyway. Theo các entity hiện hành, ứng dụng ánh xạ **17 bảng**. Migration `V23__single_store_media_and_schema_optimization.sql` chuyển dữ liệu tồn kho cũ về một bản ghi mỗi sản phẩm, loại bỏ bảng/khóa ngoại chi nhánh và thêm lưu trữ media cùng gallery ảnh.
 
----
-
-## 1. Sơ đồ Quan hệ Thực thể (ER Diagram)
+## 1. Quan hệ dữ liệu chính
 
 ```mermaid
 erDiagram
-    account ||--o{ refresh_tokens : "sở hữu"
-    account ||--o{ user_addresses : "lưu địa chỉ"
-    account ||--o{ cart : "giỏ hàng"
-    account ||--o{ warranty_claims : "yêu cầu BH"
-    account ||--o{ repair_bookings : "đặt lịch sửa"
-
-    brands ||--o{ products : "thuộc hãng"
-    categories ||--o{ products : "thuộc danh mục"
-    branches ||--o{ inventory : "lưu kho tại"
-    products ||--o{ inventory : "tồn kho"
-
-    user_addresses ||--o{ orders : "giao tới"
-    branches ||--o{ orders : "nhận tại quầy"
-
-    orders ||--|{ order_items : "gồm các dòng"
-    products ||--o{ order_items : "được mua"
-    branches ||--o{ order_items : "xuất từ kho"
-
-    orders ||--o{ payments : "lịch sử thanh toán"
-    orders ||--o{ reviews : "đánh giá sau mua"
-    products ||--o{ reviews : "nhận đánh giá"
-    orders ||--o{ warranty_claims : "yêu cầu BH"
-    products ||--o{ warranty_claims : "bảo hành SP"
-
-    account {
-        bigint id PK
-        varchar accountname
-        varchar gmail
-        varchar password
-        boolean enabled
-        varchar role
-        varchar googleid
-    }
-    branches {
-        bigint id PK
-        varchar code UK
-        varchar name
-        varchar city
-        varchar address
-        boolean active
-    }
-    categories {
-        bigint id PK
-        varchar name_categories
-        varchar slug UK
-        varchar group_type
-    }
-    brands {
-        bigint id PK
-        varchar name_brands
-        varchar slug UK
-        varchar logo
-    }
-    products {
-        bigint id PK
-        bigint brands_id FK
-        bigint categories_id FK
-        varchar name_product
-        varchar slug UK
-        decimal price
-        text specs
-        text image
-    }
-    inventory {
-        bigint id PK
-        bigint product_id FK
-        bigint branch_id FK
-        int soluong
-        int selled
-    }
-    orders {
-        bigint id PK
-        bigint useraddresses_id FK
-        bigint pickup_branch_id FK
-        varchar fulfillment_type
-        decimal total_amount
-        varchar status
-        timestamp created_at
-        timestamp paid_at
-    }
-    order_items {
-        bigint id PK
-        bigint order_id FK
-        bigint product_id FK
-        bigint branch_id FK
-        int quantity
-        decimal price
-    }
-    payments {
-        bigint id PK
-        bigint order_id FK
-        varchar transaction_id
-        varchar payment_gateway
-        decimal amount
-        varchar status
-    }
-    warranty_claims {
-        bigint id PK
-        bigint order_id FK
-        bigint product_id FK
-        bigint account_id FK
-        varchar serial_code
-        int unit_number
-        varchar status
-        timestamp warranty_expire_date
-    }
-    repair_bookings {
-        bigint id PK
-        bigint account_id FK
-        varchar customer_phone
-        varchar service_method
-        varchar branch_name
-        varchar appointment_date
-        varchar status
-    }
+    account ||--o{ refresh_tokens : owns
+    account ||--o{ user_addresses : stores
+    account ||--o{ notifications : receives
+    account ||--o{ cart : has
+    account ||--o{ repair_bookings : creates
+    account ||--o{ warranty_claims : submits
+    brands ||--o{ products : brands
+    categories ||--o{ products : categorizes
+    products ||--|| inventory : stock
+    products ||--o{ product_images : gallery
+    products ||--o{ cart : selected
+    user_addresses ||--o{ orders : delivery
+    orders ||--|{ order_items : contains
+    products ||--o{ order_items : purchased
+    orders ||--o{ payments : paid_by
+    orders ||--o{ reviews : reviewed
+    products ||--o{ reviews : receives
+    orders ||--o{ warranty_claims : covered
+    products ||--o{ warranty_claims : covered
 ```
 
----
+`media_files` lưu độc lập nội dung tệp (`BYTEA`) và metadata; bảng này không cần quan hệ trực tiếp tới sản phẩm vì sản phẩm tham chiếu media bằng URL/đường dẫn.
 
-## 2. Chi tiết 15 bảng nghiệp vụ đang hoạt động theo Phân hệ
+## 2. Các bảng theo nghiệp vụ
 
-### Phân hệ A — Tài khoản & Bảo mật (3 bảng)
+| Nhóm | Bảng | Vai trò / ràng buộc chính |
+|---|---|---|
+| Tài khoản | `account`, `refresh_tokens`, `user_addresses`, `notifications` | Tài khoản, refresh token, địa chỉ giao hàng (tùy chọn tọa độ ghim bản đồ) và thông báo người dùng |
+| Catalog | `brands`, `categories`, `products`, `product_images` | Thông tin catalog và gallery nhiều ảnh; `product_images` có thứ tự hiển thị |
+| Tồn kho, chi nhánh & media | `branches`, `inventory`, `media_files` | Giữ bảng `branches` và khóa `uk_inventory_product_branch (product_id, branch_id)`, mặc định ghim 1 chi nhánh chính (`HN-THAIHA`) và khóa xóa vĩnh viễn để dễ mở rộng sau này. `media_files.data` lưu byte trong PostgreSQL |
+| Mua hàng | `cart`, `orders`, `order_items`, `payments` | Giỏ hàng duy nhất theo cặp tài khoản/sản phẩm; đơn và các dòng hàng giữ khóa ngoại chi nhánh lịch sử và mặc định gắn về showroom chính |
+| Hậu mãi | `warranty_claims`, `repair_bookings`, `reviews` | Yêu cầu bảo hành, lịch sửa chữa và đánh giá sản phẩm |
 
-| Bảng | Migration | Khóa chính / Ràng buộc | Mô tả các cột quan trọng |
-| :--- | :---: | :--- | :--- |
-| **`account`** | `V1`, `V14` | `id` (PK) | `accountname`, `gmail`, `password` (BCrypt), `enabled` (`false` cho tới khi xác thực OTP), `role` (`USER` / `ADMIN`), `googleid` (OAuth2). |
-| **`refresh_tokens`** | `V2` | `id` (PK), `token` (UNIQUE), FK `account_id` | Lưu Refresh Token dạng UUID, `expiry_date` (`TIMESTAMPTZ`), `revoked`. Có index `idx_refresh_tokens_account_id`. |
-| **`user_addresses`** | `V6` | `id` (PK), FK `account_id` | Sổ địa chỉ nhận hàng cá nhân của khách (tối đa 5 địa chỉ/tài khoản): `username`, `phone` (10 số VN), `address`, `defaultaddress`. |
+## 3. Các thay đổi schema quan trọng
 
----
+- **V21** thêm thông báo; **V22** cho phép mật khẩu rỗng với tài khoản OAuth2 theo quy tắc đăng nhập.
+- **V23** (Non-Destructive) giữ nguyên bảng `branches` và các cột `inventory.branch_id`, `orders.pickup_branch_id`, `order_items.branch_id`, `repair_bookings.branch_name`; đặt `active = TRUE` duy nhất cho showroom chính `HN-THAIHA` và cộng dồn tồn kho các chi nhánh phụ về kho chính.
+- **V23** thêm `media_files`, `product_images` và `products.warranty_months`; đồng thời bổ sung ràng buộc tồn kho không âm và duy nhất sản phẩm trong giỏ hàng.
+- **V24** thêm tọa độ vĩ độ/kinh độ tùy chọn (`ADD COLUMN IF NOT EXISTS`) cho `user_addresses`, có ràng buộc miền giá trị để lưu vị trí giao hàng được chọn trên bản đồ.
+- Khi cần mở rộng đa chi nhánh trong tương lai, chỉ cần bật cấu hình `MULTI_BRANCH_ENABLED=true` mà không phải migrate lại cấu trúc bảng.
 
-### Phân hệ B — Danh mục, Sản phẩm & Kho 3 Chi Nhánh Trọng Điểm (5 bảng)
+## 4. Migration an toàn
 
-| Bảng | Migration | Khóa chính / Ràng buộc | Mô tả các cột quan trọng |
-| :--- | :---: | :--- | :--- |
-| **`branches`** | `V18`, `V20` | `id` (PK), `code` (UNIQUE) | Hệ thống 3 chi nhánh trọng điểm đang hoạt động (`HN-THAIHA` Hà Nội, `HCM-QUAN10` TP.HCM, `DN-HAICHAU` Đà Nẵng): `name`, `city`, `district`, `address`, `phone`, `opening_hours`, `services`, `active`. |
-| **`brands`** | `V3` | `id` (PK), `slug` (UNIQUE) | Thương hiệu sản phẩm (`Asus`, `Dell`, `Lenovo`, `Logitech`...): `name_brands`, `slug`, `logo`. |
-| **`categories`** | `V4`, `V18` | `id` (PK), `slug` (UNIQUE) | Danh mục sản phẩm kèm phân nhóm `group_type` (`LAPTOP` \| `PC` \| `ACCESSORY`). |
-| **`products`** | `V5`, `V18` | `id` (PK), `slug` (UNIQUE), FK `brands_id`, `categories_id` | Thông tin sản phẩm: `name_product`, `price` (`DECIMAL(18,2)`), `specs` (`TEXT`), `image` (`TEXT`), `description` (`TEXT`). |
-| **`inventory`** | `V7`, `V18`, `V20` | `id` (PK), `UNIQUE(product_id, branch_id)`, FK `product_id`, `branch_id` | Tồn kho thực tế của **từng sản phẩm tại từng cơ sở**: `soluong` (tồn khả dụng), `selled` (đã bán). |
+`V23` và `V24` không xóa bất kỳ bảng hoặc cột nào (Zero `DROP TABLE` / Zero `DROP COLUMN`), bảo toàn toàn bộ khóa ngoại lịch sử đơn hàng và tồn kho. Trước khi triển khai trên môi trường dữ liệu thật:
 
----
+1. Tạo nhanh một branch sao lưu trên Neon Console.
+2. Kiểm tra khởi động ứng dụng để Flyway áp dụng tuần tự `V23`, `V24`.
+3. Đối chiếu tồn kho tại showroom chính `HN-THAIHA` và kiểm thử tạo đơn, thanh toán, upload media.
 
-### Phân hệ C — Giỏ hàng, Đơn hàng & Thanh toán (4 bảng)
-
-| Bảng | Migration | Khóa chính / Ràng buộc | Mô tả các cột quan trọng |
-| :--- | :---: | :--- | :--- |
-| **`cart`** | `V13` | `id` (PK), FK `product_id`, `account_id` | Lưu bền vững giỏ hàng trong PostgreSQL (`quality` = số lượng), đồng bộ song song với Redis Hash `cart:{accountId}`. |
-| **`orders`** | `V8`, `V18`, `V19`, `V20` | `id` (PK), FK `useraddresses_id`, `pickup_branch_id` | Đơn hàng: `fulfillment_type` (`HOME_DELIVERY` \| `STORE_PICKUP`), `receiver_name`, `receiver_phone`, `total_amount`, `status` (`UNPAID` \| `COMPLETED` \| `CANCELLED`), `created_at`, `paid_at` (mốc bắt đầu bảo hành). |
-| **`order_items`** | `V9`, `V18` | `id` (PK), FK `order_id`, `product_id`, `branch_id` | Chi tiết từng mặt hàng trong đơn, lưu cả `branch_id` (cơ sở xuất kho thực tế để hoàn kho chính xác nếu hủy đơn) và đơn giá `price` tại thời điểm mua. |
-| **`payments`** | `V10` | `id` (PK), FK `order_id`, `CHECK (status IN ('PENDING','SUCCESS','FAILED'))` | Lịch sử giao dịch thanh toán: `transaction_id` (`SEPAY_{id}` hoặc mã GD VNPay), `payment_gateway` (`SEPAY` \| `VNPAY`), `amount`, `status`, `response_code`, `created_at`. |
-
----
-
-### Phân hệ D — Hậu mãi, Bảo hành, Sửa chữa & Đánh giá (3 bảng)
-
-| Bảng | Migration | Khóa chính / Ràng buộc | Mô tả các cột quan trọng |
-| :--- | :---: | :--- | :--- |
-| **`warranty_claims`** | `V15`, `V19` | `id` (PK), FK `order_id`, `product_id`, `account_id` | Yêu cầu bảo hành theo từng thiết bị: `serial_code` (`BH-{orderId}-{productId}-{unitNumber}`), `unit_number`, `issue_type`, `description`, `contact_phone`, `status`, `admin_note`, `warranty_months`, `warranty_expire_date`. Chỉ cho phép một yêu cầu đang xử lý trên mỗi thiết bị. |
-| **`repair_bookings`** | `V16`, `V17`, `V19` | `id` (PK), FK `account_id` (nullable cho khách vãng lai) | Yêu cầu lịch sửa chữa kỹ thuật: `customer_name`, `customer_phone`, `service_method` (`AT_STORE` \| `AT_HOME`), `branch_name`, `home_address`, `device_model`, `service_type`, `issue_description`, `appointment_date`, `appointment_time`, `status`, `admin_note`. |
-| **`reviews`** | `V11` | `id` (PK), FK `order_id`, `product_id`, `CHECK (rating BETWEEN 1 AND 5)` | Đánh giá sản phẩm sau khi mua (chỉ đơn `COMPLETED`/`PAID` mới được đánh giá, mỗi sản phẩm trong 1 đơn chỉ đánh giá 1 lần): `rating`, `comment`, `created_at`. |
-
----
-
-## 3. Các Chỉ mục (Indexes) tối ưu hiệu năng truy vấn
-
-Được bổ sung tại các migration tương ứng để tối ưu tốc độ lọc sản phẩm, tra cứu tồn kho đa chi nhánh, phân trang đơn hàng và tra cứu lịch sửa chữa:
-
-- `idx_refresh_tokens_account_id` trên `refresh_tokens(account_id)`
-- `idx_inventory_branch_id` trên `inventory(branch_id)` + Unique index `uk_inventory_product_branch(product_id, branch_id)`
-- `idx_products_categories_id` trên `products(categories_id)`
-- `idx_products_brands_id` trên `products(brands_id)`
-- `idx_products_price` trên `products(price)`
-- `idx_orders_status_created` trên `orders(status, created_at DESC)`
-- `uk_warranty_active_claim_per_unit` trên `warranty_claims(order_id, product_id, unit_number)` cho các phiếu đang xử lý
-- `idx_repair_bookings_schedule` trên `repair_bookings(appointment_date, appointment_time, status)`
+Không sửa migration đã chạy ở môi trường dùng chung; tạo migration mới cho các thay đổi tiếp theo.

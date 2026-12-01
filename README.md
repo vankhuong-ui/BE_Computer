@@ -1,38 +1,35 @@
-# HK COMPUTER — Backend System (`BE_Computer`)
+# HK COMPUTER — Backend
 
-Hệ thống Backend thương mại điện tử & dịch vụ hậu mãi đa cơ sở cho cửa hàng Laptop, PC và Phụ kiện công nghệ **HK COMPUTER** (xây dựng bằng **Java 21 + Spring Boot 4.1 + PostgreSQL + Redis + WebSocket**).
+Backend thương mại điện tử và dịch vụ hậu mãi cho Laptop, PC, màn hình và phụ kiện. Stack chính: **Java 21, Spring Boot 4.1, PostgreSQL, Redis**; kiến trúc modular monolith.
 
-- **Website triển khai thực tế:** `https://vankhuongdev.id.vn`
-- **Tài liệu kỹ thuật chi tiết (`doc/`):** Xem đầy đủ tại **[doc/README.md](./doc/README.md)**
-- **Hệ thống chi nhánh trọng điểm (3 cơ sở):** Hà Nội (Thái Hà) · TP.HCM (Quận 10) · Đà Nẵng (Hải Châu)
-- **Tài khoản mẫu khởi tạo sẵn (Local / Test — điều khiển qua `app.seed.enabled`):**
-  - Admin: `admin@hkcomputer.vn` / `Admin@123`
-  - Khách hàng: `khachhang@hkcomputer.vn` / `User@123` (hoặc `khach@hkcomputer.vn` / `Khach@123`)
+- Website: <https://vankhuongdev.id.vn>
+- Tài liệu kỹ thuật: [doc/README.md](./doc/README.md)
+- Mô hình dữ liệu hiện tại: một showroom tại 123 Thái Hà và một kho thống nhất.
 
----
+## Tài liệu
 
-## Danh mục Tài liệu trong [`doc/`](./doc/)
+- [Kiến trúc hệ thống](./doc/01-kien-truc-he-thong.md)
+- [Cơ sở dữ liệu và Flyway V1–V24](./doc/02-co-so-du-lieu.md)
+- [Xác thực tài khoản](./doc/flows/01-luong-xac-thuc-tai-khoan.md)
+- [Giỏ hàng và đặt hàng một showroom](./doc/flows/02-luong-gio-hang-dat-hang-kho-mot-showroom.md)
+- [Thanh toán SePay/VNPay](./doc/flows/03-luong-thanh-toan-sepay-vnpay.md)
+- [Chatbot](./doc/flows/04-luong-ai-chatbot-hybrid.md)
+- [Bảo hành, sửa chữa và đánh giá](./doc/flows/05-luong-bao-hanh-dat-lich-sua-chua.md)
 
-- [Tổng quan dự án, Tiến độ & Định hướng phát triển](./doc/README.md)
-- [01. Kiến trúc tổng thể hệ thống & Danh mục API](./doc/01-kien-truc-he-thong.md)
-- [02. Thiết kế Cơ sở dữ liệu (15 bảng nghiệp vụ, Flyway V1–V20)](./doc/02-co-so-du-lieu.md)
-- **Các luồng nghiệp vụ chính:**
-  - [Luồng 01 — Xác thực, OTP Redis/Brevo, JWT & Google OAuth2](./doc/flows/01-luong-xac-thuc-tai-khoan.md)
-  - [Luồng 02 — Giỏ hàng & Đặt hàng Kho 3 Chi Nhánh Trọng Điểm](./doc/flows/02-luong-gio-hang-dat-hang-kho-da-co-so.md)
-  - [Luồng 03 — Thanh toán SePay VietQR (Webhook + WebSocket) & VNPay](./doc/flows/03-luong-thanh-toan-sepay-vnpay.md)
-  - [Luồng 04 — AI Chatbot Hybrid (Groq + Catalog Matcher + 3-Layer Guardrails)](./doc/flows/04-luong-ai-chatbot-hybrid.md)
-  - [Luồng 05 — Bảo hành điện tử, Đặt lịch sửa chữa & Đánh giá sản phẩm](./doc/flows/05-luong-bao-hanh-dat-lich-sua-chua.md)
+## Chạy local
 
----
-
-## Khởi chạy nhanh ở máy Local
-
-1. Bật PostgreSQL 16 và Redis 7 bằng một lệnh Docker duy nhất:
-   ```bash
-   docker compose up -d
-   ```
-2. Sao chép `.env.example` sang `.env` và điền các biến môi trường cần thiết.
+1. Khởi chạy PostgreSQL và Redis theo cấu hình dự án.
+2. Tạo `.env` từ `.env.example`, chỉ điền thông tin môi trường local.
 3. Chạy ứng dụng:
-   ```bash
-   ./gradlew bootRun
+
+   ```powershell
+   .\gradlew.bat bootRun
    ```
+
+Chạy test backend:
+
+```powershell
+.\gradlew.bat test
+```
+
+Tài khoản demo chỉ dành cho local/test và được điều khiển qua cấu hình seeder. Không dùng thông tin demo làm credential production.
