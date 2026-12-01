@@ -1,42 +1,42 @@
 # HK COMPUTER — Tài liệu kỹ thuật
 
-Tài liệu mô tả nền tảng bán lẻ Laptop, PC, màn hình và phụ kiện của HK COMPUTER. Hệ thống hiện vận hành theo mô hình **một showroom tại 123 Thái Hà, Hà Nội và một kho thống nhất**; frontend và backend không còn mô hình chọn hoặc phân bổ hàng theo chi nhánh.
+Tài liệu mô tả nền tảng bán lẻ Laptop, PC, màn hình và phụ kiện của HK COMPUTER. Hệ thống hiện vận hành theo mô hình **một showroom chính tại 123 Thái Hà, Hà Nội (`HN-THAIHA`)** ở cả giao diện khách hàng lẫn quản trị, đồng thời **bảo toàn nguyên vẹn bảng `branches` và các khóa ngoại lịch sử trong PostgreSQL** để an toàn tuyệt đối khi triển khai và sẵn sàng mở rộng đa chi nhánh khi cần (`MULTI_BRANCH_ENABLED=true`).
 
 ## Tổng quan chức năng
 
-- Catalog sản phẩm theo danh mục/nhãn hàng; tồn kho được quản lý một dòng cho mỗi sản phẩm.
-- Đặt giao hàng toàn quốc hoặc nhận tại showroom.
-- Giỏ hàng lưu PostgreSQL và có Redis hỗ trợ đồng bộ/đọc nhanh.
-- Thanh toán SePay/VietQR, VNPay và COD; SePay có webhook, trạng thái thanh toán có thể đẩy qua WebSocket.
-- Bảo hành điện tử, đặt lịch sửa chữa tại showroom hoặc tận nơi, đánh giá sản phẩm sau khi mua.
-- Chatbot dùng dữ liệu sản phẩm/tồn kho, Groq khi có cấu hình và phản hồi dự phòng nội bộ khi không có hoặc lỗi model.
-- Ảnh sản phẩm hỗ trợ gallery nhiều ảnh; tệp media được lưu trong PostgreSQL.
+- Catalog sản phẩm phân trang từ DB theo nhóm ngành (`LAPTOP`, `PC`, `ACCESSORY`), danh mục, thương hiệu, khoảng giá; hỗ trợ nhập/xuất Excel (`.xlsx`).
+- Quản lý tồn kho tập trung tại showroom chính `HN-THAIHA` (khóa xóa vĩnh viễn chi nhánh và chặn vô hiệu hóa chi nhánh trụ sở chính).
+- Đặt giao hàng toàn quốc (hỗ trợ chọn ghim tọa độ trên bản đồ Leaflet/OpenStreetMap) hoặc nhận trực tiếp tại showroom.
+- Giỏ hàng lưu bền vững trên PostgreSQL kết hợp Redis tăng tốc đọc/đồng bộ.
+- Thanh toán trực tuyến SePay/VietQR (Webhook fail-closed + tín hiệu WebSocket thời gian thực) và VNPay (`HMAC-SHA512`), gửi email biên nhận & mã Serial bảo hành tự động qua Brevo HTTP API.
+- Thông báo người dùng & quản trị lưu DB (`notifications`) kèm chuông thông báo thời gian thực qua WebSocket.
+- Bảo hành điện tử theo Serial từng máy, đặt lịch sửa chữa tại cửa hàng hoặc tận nơi, đánh giá sản phẩm đã mua có bộ lọc ngôn từ & quản trị xóa vi phạm.
+- Chatbot AI Hybrid kết hợp dữ liệu sản phẩm/tồn kho thực tế với Groq LLM và bộ trả lời dự phòng nội bộ khi không có khóa API hoặc lỗi mạng.
+- Ảnh sản phẩm hỗ trợ tải trực tiếp từ máy tính & gallery nhiều ảnh lưu bền vững trong PostgreSQL (`media_files`, `product_images`), trả HTTP `404` chuẩn khi tệp không tồn tại.
 
 ## Công nghệ và cấu trúc
 
 | Tầng | Công nghệ / vai trò |
 |---|---|
-| Backend | Java 21, Spring Boot, Spring Security, Spring Data JPA, MapStruct; modular monolith gồm `AUTH`, `PRODUCT`, `ORDER`, `REVIEW` và `common` |
-| Database | PostgreSQL, schema được quản lý bằng Flyway từ `V1` đến `V24` |
-| Cache | Redis cho OTP, rate limit, hội thoại chatbot và hỗ trợ giỏ hàng |
-| Frontend | `FE_Computer`: HTML, CSS design tokens, Vanilla ES Modules; không cần bundler |
-| Tích hợp | Groq, SePay, VNPay, Brevo, Google OAuth2 |
+| Backend | Java 21, Spring Boot 4.1, Spring Security, Spring Data JPA, MapStruct, Apache POI; modular monolith gồm `AUTH`, `PRODUCT`, `ORDER`, `REVIEW` và `common` |
+| Database | PostgreSQL (Neon), schema quản lý bằng Flyway từ `V1` đến `V24` (18 bảng nghiệp vụ ánh xạ Entity) |
+| Cache | Redis (Upstash) cho OTP, rate limit đăng nhập/OTP/chatbot, hội thoại chatbot và hỗ trợ giỏ hàng |
+| Frontend | `FE_Computer`: HTML5, CSS design tokens, Vanilla ES Modules; triển khai tĩnh trên Vercel |
+| Tích hợp | Groq AI, SePay VietQR, VNPay, Brevo Transactional Email API, Google OAuth2 |
 
-## Tài liệu
+## Danh mục tài liệu
 
 - [01 — Kiến trúc hệ thống](./01-kien-truc-he-thong.md)
-- [02 — Cơ sở dữ liệu](./02-co-so-du-lieu.md)
-- [Luồng 01 — Xác thực tài khoản](./flows/01-luong-xac-thuc-tai-khoan.md)
+- [02 — Cơ sở dữ liệu (Flyway V1–V24)](./02-co-so-du-lieu.md)
+- [Luồng 01 — Xác thực tài khoản & Bảo mật Access Token](./flows/01-luong-xac-thuc-tai-khoan.md)
 - [Luồng 02 — Giỏ hàng và đặt hàng một showroom](./flows/02-luong-gio-hang-dat-hang-kho-mot-showroom.md)
-- [Luồng 03 — SePay và VNPay](./flows/03-luong-thanh-toan-sepay-vnpay.md)
-- [Luồng 04 — Chatbot](./flows/04-luong-ai-chatbot-hybrid.md)
+- [Luồng 03 — Thanh toán SePay và VNPay](./flows/03-luong-thanh-toan-sepay-vnpay.md)
+- [Luồng 04 — Chatbot AI Hybrid](./flows/04-luong-ai-chatbot-hybrid.md)
 - [Luồng 05 — Bảo hành, sửa chữa và đánh giá](./flows/05-luong-bao-hanh-dat-lich-sua-chua.md)
 - [Frontend README](../../FE_Computer/README.md)
 
 ## Trạng thái và lưu ý vận hành
 
-- `V23__single_store_media_and_schema_optimization.sql` là migration chuyển dữ liệu tồn kho đa chi nhánh cũ thành một tồn kho mỗi sản phẩm, bỏ các tham chiếu chi nhánh và thêm các bảng media/gallery. Trước khi áp dụng cần sao lưu và thử trên staging; không chạy trực tiếp trên production chưa được duyệt.
-- `V24__add_delivery_address_coordinates.sql` bổ sung tọa độ tùy chọn cho sổ địa chỉ để lưu ghim giao hàng; cần chạy migration trước khi triển khai phiên bản backend mới.
-- Các trang frontend hiện hướng tới một showroom; cần tiếp tục kiểm thử luồng API end-to-end cùng backend đang chạy trước khi phát hành.
-- Review được công khai ngay sau khi tạo; phê bình và so sánh lịch sự được phép, trong khi xúc phạm và liên kết spam bị chặn. Kiểm duyệt AI tắt mặc định (`REVIEW_MODERATION_AI_ENABLED=false`); hệ thống hiện chưa có hàng chờ duyệt thủ công.
-- Chạy kiểm thử frontend trong `FE_Computer` bằng `npm test`; backend dùng Gradle Wrapper: `.\gradlew.bat test`.
+- `V23__single_store_media_and_schema_optimization.sql` là migration **Non-Destructive** (không `DROP TABLE`, không `DROP COLUMN`): kích hoạt duy nhất chi nhánh chính `HN-THAIHA`, cộng dồn tồn kho các chi nhánh phụ về kho chính, đồng thời tạo bảng `media_files`, `product_images` và cột `products.warranty_months`.
+- `V24__add_delivery_address_coordinates.sql` bổ sung `ADD COLUMN IF NOT EXISTS` cho tọa độ `latitude`/`longitude` của sổ địa chỉ giao hàng.
+- Kiểm thử tự động: chạy `.\gradlew.bat test --no-daemon` trong `BE_Computer` (71 tests) và `npm test` trong `FE_Computer` (15 tests).

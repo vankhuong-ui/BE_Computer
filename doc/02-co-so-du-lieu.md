@@ -1,6 +1,6 @@
 # 02. Cơ sở dữ liệu — PostgreSQL và Flyway V1–V24
 
-Schema được quản lý bằng Flyway. Theo các entity hiện hành, ứng dụng ánh xạ **17 bảng**. Migration `V23__single_store_media_and_schema_optimization.sql` chuyển dữ liệu tồn kho cũ về một bản ghi mỗi sản phẩm, loại bỏ bảng/khóa ngoại chi nhánh và thêm lưu trữ media cùng gallery ảnh.
+Schema được quản lý bằng Flyway (`V1`–`V24`). Theo các entity hiện hành, ứng dụng ánh xạ **18 bảng** (bảo toàn cả bảng `branches` và các khóa ngoại lịch sử). Migration `V23__single_store_media_and_schema_optimization.sql` vận hành theo nguyên tắc **Non-Destructive**: cố định hoạt động về chi nhánh chính `HN-THAIHA`, cộng dồn tồn kho các chi nhánh phụ về kho chính mà không xóa bảng hay cột nào, đồng thời bổ sung lưu trữ media cùng gallery nhiều ảnh.
 
 ## 1. Quan hệ dữ liệu chính
 
@@ -14,11 +14,14 @@ erDiagram
     account ||--o{ warranty_claims : submits
     brands ||--o{ products : brands
     categories ||--o{ products : categorizes
-    products ||--|| inventory : stock
+    branches ||--o{ inventory : stocks
+    products ||--o{ inventory : stock
     products ||--o{ product_images : gallery
     products ||--o{ cart : selected
     user_addresses ||--o{ orders : delivery
+    branches ||--o{ orders : pickup
     orders ||--|{ order_items : contains
+    branches ||--o{ order_items : allocated
     products ||--o{ order_items : purchased
     orders ||--o{ payments : paid_by
     orders ||--o{ reviews : reviewed

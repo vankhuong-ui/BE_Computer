@@ -44,13 +44,14 @@ sequenceDiagram
     else Chuyển thiếu tiền hoặc Đơn đã hủy
         BE->>DB: Lưu bản ghi Payment (FAILED, code "AMOUNT_MISMATCH" / "ORDER_CANCELLED")
     end
-    BE->>WS: convertAndSend("/topic/payment/{orderId}", PaymentResponse)
-    WS-->>FE: Nhận sự kiện SUCCESS tức thì -> Tự đóng Modal QR & hiện thông báo thành công!
+    BE->>WS: convertAndSend("/topic/payment/{orderId}", { event: "PAYMENT_UPDATED", orderId, status })
+    WS-->>FE: Nhận tín hiệu SUCCESS -> Gọi API JWT kiểm tra lại trạng thái đơn -> Đóng Modal QR & báo thành công!
     BE-->>SP: 200 OK
 ```
 
 ### Các chốt an toàn quan trọng trong `processSePayWebhook`:
-1. **Xác thực nguồn gọi:** Kiểm tra header `Authorization: Apikey <SEPAY_WEBHOOK_API_KEY>` (nếu biến môi trường được cấu hình), chặn hoàn toàn webhook giả mạo từ bên ngoài.
+1. **Xác thực nguồn gọi (Fail-Closed + Constant-Time):** Bắt buộc cấu hình `SEPAY_WEBHOOK_API_KEY` trên máy chủ và đối chiếu header `Authorization: Apikey <key>` bằng `MessageDigest.isEqual(...)` để chống timing attack và chặn tuyệt đối webhook giả mạo.
+2. **Bảo mật kênh WebSocket (Signal-Only):** Topic công khai `/topic/payment/{orderId}` chỉ phát tín hiệu tối giản (`event`, `orderId`, `status`), không phát chi tiết giao dịch ngân hàng nhạy cảm; trình duyệt nhận tín hiệu sẽ xác thực lại qua API bảo vệ bằng JWT (`GET /api/payment/order/{orderId}/latest` / `/api/orders/{orderId}`).
 2. **Idempotency (Chống cộng/duyệt trùng):** Mỗi giao dịch SePay được gắn mã duy nhất `SEPAY_{id}` và kiểm tra qua `paymentRepository.existsByTransactionId(txId)` trước khi xử lý.
 3. **Không gây vòng lặp Retry cho giao dịch ngoài luồng:** Giao dịch tiền ra (`out`) hoặc chuyển khoản cá nhân không chứa tiền tố `DH{mã_đơn}` được ghi nhận log nhẹ và trả `HTTP 200 OK` thay vì ném lỗi `400`, giúp SePay không gửi lại nhiều lần.
 4. **Bảo vệ đơn đã hủy (`CANCELLED`):** Nếu khách chuyển khoản muộn vào một đơn đã bị hủy (đã hoàn kho), hệ thống không tự động bật lại `COMPLETED` mà ghi nhận bản ghi `Payment` với mã `ORDER_CANCELLED` để Admin đối soát hoàn tiền.

@@ -6,9 +6,9 @@ Tài liệu này mô tả chi tiết luồng đăng ký, xác thực OTP qua ema
 
 ## 1. Các thành phần tham gia trong Code
 
-- **Controller:** `AUTH/controller/AccountController.java`, `AUTH/controller/UseradressController.java`
-- **Security & Filter:** `AUTH/security/SecurityConfig.java`, `JwtAuthenticationFilter.java`, `JwtService.java`, `OAuth2SuccessHandler.java`, `CustomOAuth2UserService.java`
-- **Service & Common:** `AccountService.java` / `AccountServiceImpl.java` (xử lý toàn bộ nghiệp vụ đăng nhập, phát hành/làm mới/thu hồi RefreshToken, kiểm tra Rate Limit OTP 60s), `EmailVerificationService.java` (gửi mail qua `common/BrevoEmailClient.java`), `RedisOtpServiceImpl.java`, `RedisRateLimiterService.java`, `RefreshTokenService.java`, `UseraddressServiceImpl.java`, `common/PhoneValidator.java`
+- **Controller:** `AUTH/controller/AccountController.java`, `AUTH/controller/UseradressController.java`, `AUTH/controller/NotificationController.java`
+- **Security & Filter:** `AUTH/security/SecurityConfig.java`, `JwtAuthenticationFilter.java`, `JwtService.java`, `OAuth2SuccessHandler.java`, `CustomOAuth2UserService.java`, `common/SecurityUtils.java`
+- **Service & Common:** `AccountService.java` / `AccountServiceImpl.java` (xử lý đăng ký chống Mass-Assignment `id`, đăng nhập có rate limit 8 lần/5 phút, phát hành/làm mới/thu hồi RefreshToken, kiểm tra Rate Limit OTP 60s), `EmailVerificationService.java` (sinh OTP bằng `SecureRandom`, khóa sau 5 lần nhập sai, gửi mail qua `common/BrevoEmailClient.java`), `RedisOtpServiceImpl.java`, `RedisRateLimiterService.java`, `RefreshTokenService.java`, `UseraddressServiceImpl.java`, `common/PhoneValidator.java`
 - **Frontend:** `dang-ky.html`, `xac-thuc-otp.html`, `dang-nhap.html`, `assets/js/auth.js`, `assets/js/api.js`
 
 ---
@@ -83,13 +83,15 @@ sequenceDiagram
 2. Sau khi người dùng xác thực với Google, `CustomOAuth2UserService` kiểm tra `gmail` trong bảng `account`:
    - Nếu chưa tồn tại: tự động khởi tạo tài khoản mới với `enabled = true`, `role = USER`, gắn `googleid`.
    - Nếu đã tồn tại: cập nhật `googleid` (nếu chưa có).
-3. `OAuth2SuccessHandler` tạo `RefreshToken` (gắn vào cookie `HttpOnly`) và sinh `accessToken` JWT, sau đó redirect về `${app.frontend-url}/trangchu.html#accessToken=<JWT>`.
-4. Đối với tài khoản tạo qua Google chưa có mật khẩu nội bộ (`password == null`), người dùng có thể đặt mật khẩu lần đầu qua `POST /api/account/set-gg-password` (kiểm tra bằng `GET /api/account/check-password`).
+3. `OAuth2SuccessHandler` kiểm tra `account.isEnabled()` (nếu bị khóa sẽ chuyển hướng báo lỗi), tạo `RefreshToken` (gắn vào cookie `HttpOnly`) và sinh `accessToken` JWT, sau đó **hủy ngay `HttpSession` tạm** để các lời gọi REST API kế tiếp hoàn toàn stateless theo Bearer Token, rồi redirect về `${app.frontend-url}/trangchu.html#accessToken=<JWT>&...`.
+4. Đối với tài khoản tạo qua Google chưa có mật khẩu nội bộ (`password` rỗng), người dùng có thể đặt mật khẩu lần đầu qua `POST /api/account/set-gg-password` (kiểm tra bằng `GET /api/account/check-password`, cả hai đều yêu cầu Bearer Access Token hợp lệ).
+5. Khi xác thực request bảo vệ, `JwtService.validateToken` kiểm tra đồng thời hạn sử dụng, `gmail` (`sub`) và đối chiếu chéo `claim("id")` khớp với `account.getId()` trong DB; các Service lấy định danh thông qua `SecurityUtils.requireCurrentAccount()`.
 
 ---
 
 ## 5. Bảo vệ Sổ địa chỉ nhận hàng (`Useraddresses`)
 
-- Mỗi tài khoản được lưu tối đa **5 địa chỉ nhận hàng**.
+- Mỗi tài khoản được lưu tối đa **5 địa chỉ nhận hàng** (tự động gộp cập nhật nếu nhập trùng họ tên, SĐT và địa chỉ).
 - Trường `phone` bắt buộc đi qua `PhoneValidator.validateAndNormalize(...)` đảm bảo đúng **10 chữ số bắt đầu bằng `0`** (`^0\d{9}$`).
-- Mọi thao tác cập nhật (`PUT /api/useraddresses/{id}/update`) và xóa (`DELETE /api/useraddresses/{id}/delete`) đều kiểm tra `findByIdAndAccountId(id, account.getId())` để chống truy cập chéo tài khoản (IDOR).
+- Hỗ trợ lưu tùy chọn tọa độ bản đồ (`latitude` trong `[-90, 90]`, `longitude` trong `[-180, 180]`, bắt buộc đi theo cặp) phục vụ tính năng chọn ghim giao hàng.
+- Mọi thao tác tạo, cập nhật (`PUT /api/useraddresses/{id}/update`) và xóa (`DELETE /api/useraddresses/{id}/delete`) đều lấy `accountId` từ Access Token và kiểm tra `findByIdAndAccountId(id, account.getId())` để chống truy cập chéo tài khoản (IDOR).

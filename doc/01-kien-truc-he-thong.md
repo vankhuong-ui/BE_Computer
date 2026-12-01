@@ -4,58 +4,46 @@
 
 ```mermaid
 flowchart LR
-    Browser["Storefront & Admin<br/>FE_Computer"] -->|"HTTPS REST"| Security["Spring Security"]
-    Browser <-->|"STOMP / SockJS"| WS["WebSocket<br/>/ws"]
+    Browser["Storefront & Admin<br/>FE_Computer"] -->|"HTTPS REST (Bearer JWT)"| Security["Spring Security & JwtAuthenticationFilter"]
+    Browser <-->|"STOMP / SockJS (Signal-only)"| WS["WebSocket<br/>/ws"]
     Security --> Auth["AUTH"]
     Security --> Product["PRODUCT"]
     Security --> Order["ORDER"]
     Security --> Review["REVIEW"]
-    Auth & Product & Order & Review --> Common["common"]
-    Auth & Product & Order & Review --> PostgreSQL[("PostgreSQL")]
-    Auth & Order & Review --> Redis[("Redis")]
-    Product --> Media["Media API"]
+    Auth & Product & Order & Review --> Common["common (SecurityUtils, BrevoEmailClient)"]
+    Auth & Product & Order & Review --> PostgreSQL[("PostgreSQL (Neon)")]
+    Auth & Order & Review --> Redis[("Redis (Upstash)")]
+    Product --> Media["Media Storage API"]
     Order --> Payments["SePay / VNPay"]
     Review --> Groq["Groq API"]
     Auth --> External["Brevo / Google OAuth2"]
-    Order --> WS
+    Auth & Order --> WS
 ```
 
-Backend là một **modular monolith** Spring Boot. Các module dùng hợp đồng service để gọi nghiệp vụ chéo; controller không truy cập repository trực tiếp. Lược đồ hiện tại phục vụ một showroom và một kho thống nhất.
+Backend là một **modular monolith** trên Spring Boot 4.1. Các module giao tiếp qua hợp đồng `Service` interface công khai; controller không bao giờ tiêm trực tiếp repository (được kiểm chứng tự động qua `ModuleBoundaryArchitectureTest`).
 
-## 2. Ranh giới module
+## 2. Ranh giới module & Quy tắc kiến trúc
 
-- **`AUTH`** — tài khoản, đăng nhập, OTP, refresh token, địa chỉ, thông báo và phân quyền.
-- **`PRODUCT`** — sản phẩm, thương hiệu, danh mục, một bản ghi tồn kho cho mỗi sản phẩm, media và gallery ảnh.
-- **`ORDER`** — giỏ hàng, đơn hàng, thanh toán, scheduler và dashboard quản trị.
-- **`REVIEW`** — đánh giá, bảo hành, đặt lịch sửa chữa và chatbot.
-- **`common`** — phản hồi API, kiểm tra dữ liệu, exception và tiện ích dùng chung.
+- **`AUTH`** — tài khoản, đăng nhập, OTP, refresh token cookie, sổ địa chỉ (kèm tọa độ bản đồ), thông báo người dùng (`WebNotification`) và phân quyền.
+- **`PRODUCT`** — sản phẩm, thương hiệu, danh mục, chi nhánh (`BranchService` ghim cố định 1 chi nhánh chính `HN-THAIHA`), tồn kho, nhập/xuất Excel, media và gallery ảnh.
+- **`ORDER`** — giỏ hàng, đơn hàng, xuất Excel đơn hàng, thanh toán SePay/VNPay, scheduler tự hủy đơn quá hạn và dashboard quản trị.
+- **`REVIEW`** — đánh giá sản phẩm (kèm thống kê sao thực tế), bảo hành điện tử, đặt lịch sửa chữa và chatbot AI hybrid.
+- **`common`** — `ApiResponse`, `SecurityUtils`, `BrevoEmailClient`, `StoreConstants`, `PhoneValidator`, `GlobalExceptionHandler`.
 
-Các quy tắc kiến trúc chính:
+Các quy tắc kiến trúc & bảo mật cốt lõi:
 
-1. Controller là lớp HTTP mỏng; nghiệp vụ nằm trong service.
-2. Service của module khác được gọi qua interface công khai, không truy cập repository chéo.
-3. Tồn kho xác định theo sản phẩm, không theo chi nhánh. Đơn hàng chỉ chọn giao tận nơi hoặc nhận tại showroom.
-4. Ảnh tải lên được cung cấp qua Media API; ảnh sản phẩm có thể lưu thành nhiều dòng trong `product_images`.
+1. **Định danh bắt buộc từ Access Token:** Mọi luồng nghiệp vụ đọc tài khoản hiện tại thông qua `SecurityUtils.requireCurrentAccount()` (trích từ `SecurityContextHolder` do `JwtAuthenticationFilter` xác thực chữ ký HMAC-SHA256 và đối chiếu chéo cả `gmail` lẫn `claim("id")` với bản ghi `Account` đang `enabled` trong DB). Không tin bất kỳ `accountId`/`id` nào gửi từ phía client.
+2. **Stateless API sau Google OAuth2:** `OAuth2SuccessHandler` hủy ngay `HttpSession` tạm sau khi phát hành Access Token + `HttpOnly` Refresh Cookie, đảm bảo toàn bộ REST API về sau vận hành stateless đồng nhất.
+3. **WebSocket chỉ phát tín hiệu (Signal-Only):** Các kênh STOMP `/topic/payment/{orderId}` và `/topic/notifications/user-{accountId}` chỉ phát tín hiệu thông báo trạng thái tối giản, không chứa dữ liệu nhạy cảm; Frontend nhận tín hiệu sẽ gọi REST API có đính kèm JWT để tải chi tiết.
+4. **Cố định 1 chi nhánh không phá vỡ schema:** Mặc định `app.branch.multi-enabled=false` ghim mọi nghiệp vụ kho, đơn hàng và lịch sửa chữa về showroom chính `HN-THAIHA`, chặn xóa vật lý và chặn tắt chi nhánh chính; có thể bật mở rộng đa chi nhánh về sau chỉ bằng cấu hình.
 
-## 3. Tích hợp và vận hành
-
-- **PostgreSQL** lưu dữ liệu nghiệp vụ, tệp media (`media_files`) và ảnh gallery (`product_images`).
-- **Redis** hỗ trợ OTP, rate limit, giỏ hàng và lịch sử chatbot; dữ liệu lâu dài vẫn có bản lưu trong PostgreSQL khi nghiệp vụ yêu cầu.
-- **SePay/VietQR và VNPay** xử lý thanh toán. WebSocket `/ws` phát sự kiện trạng thái thanh toán tại `/topic/payment/{orderId}`.
-- **Groq** là nhà cung cấp LLM tùy cấu hình. Chatbot có phản hồi cục bộ dự phòng khi không có API key hoặc các model không khả dụng.
-- **Brevo** gửi email; **Google OAuth2** hỗ trợ đăng nhập.
-
-Không có API danh mục chi nhánh hoặc cơ chế fallback nhiều chi nhánh trong frontend hiện tại. Thông tin showroom được cấu hình tập trung ở frontend; tồn kho được đọc từ inventory thống nhất.
-
-## 4. Nhóm API chính
+## 3. Nhóm API chính
 
 | Nghiệp vụ | Prefix |
 |---|---|
-| Tài khoản và địa chỉ | `/api/account`, `/api/useraddresses` |
+| Tài khoản, địa chỉ và thông báo | `/api/account`, `/api/useraddresses`, `/api/notifications` |
 | Sản phẩm, danh mục, thương hiệu | `/api/products`, `/api/categories`, `/api/brands` |
-| Tồn kho và media | `/api/inventory`, `/api/media` |
+| Chi nhánh, tồn kho và media | `/api/branches`, `/api/inventory`, `/api/media` |
 | Giỏ hàng và đơn hàng | `/api/cart`, `/api/orders` |
-| Thanh toán và dashboard | `/api/payment`, `/api/admin/dashboard` |
+| Thanh toán và dashboard quản trị | `/api/payment`, `/api/admin/dashboard` |
 | Chatbot, đánh giá, bảo hành, sửa chữa | `/api/chat`, `/api/reviews`, `/api/warranty`, `/api/repairs` |
-
-Chi tiết request/response nên được xác nhận từ controller/DTO hiện hành khi thay đổi API; tài liệu này không thay thế hợp đồng OpenAPI.
