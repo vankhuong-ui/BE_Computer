@@ -18,5 +18,7 @@ public class Useraddresses {
     private  String username;
     private String phone;
     private String address;
+    private Double latitude;
+    private Double longitude;
     private Boolean defaultaddress;
 }

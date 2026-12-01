@@ -8,6 +8,8 @@ public record UseraddressResponse(
         String username,
         String phone,
         String address,
-        String defaultaddress
+        String defaultaddress,
+        Double latitude,
+        Double longitude
 ) {
 }

@@ -8,9 +8,9 @@ import com.example.MyProject.AUTH.mapper.UseraddressMapper;
 import com.example.MyProject.AUTH.repository.UseraddressRepository;
 import com.example.MyProject.AUTH.service.UseraddressService;
 import com.example.MyProject.common.PhoneValidator;
+import com.example.MyProject.common.SecurityUtils;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +26,7 @@ public class UseraddressServiceImpl implements UseraddressService {
     @Override
     @Transactional
     public void createUseraddress(UseraddressRequest useraddressRequest) {
+        validateCoordinates(useraddressRequest.latitude(), useraddressRequest.longitude());
         Account account = getCurrentAccount();
         List<Useraddresses> useraddressList = useraddressRepository.findByAccountId(account.getId());
         String normalizedPhone = PhoneValidator.validateAndNormalize(useraddressRequest.phone());
@@ -42,8 +43,10 @@ public class UseraddressServiceImpl implements UseraddressService {
                 if (Boolean.TRUE.equals(useraddressRequest.defaultaddress()) && !Boolean.TRUE.equals(existing.getDefaultaddress())) {
                     clearDefaultAddresses(useraddressList);
                     existing.setDefaultaddress(true);
-                    useraddressRepository.save(existing);
                 }
+                if (useraddressRequest.latitude() != null) existing.setLatitude(useraddressRequest.latitude());
+                if (useraddressRequest.longitude() != null) existing.setLongitude(useraddressRequest.longitude());
+                useraddressRepository.save(existing);
                 return;
             }
         }
@@ -69,6 +72,7 @@ public class UseraddressServiceImpl implements UseraddressService {
     @Override
     @Transactional
     public void updateUseraddress(Long id, UseraddressRequest useraddressRequest) {
+        validateCoordinates(useraddressRequest.latitude(), useraddressRequest.longitude());
         Account account = getCurrentAccount();
         Useraddresses useraddresses = requireOwnedAddress(id, account.getId());
         String normalizedPhone = null;
@@ -90,6 +94,18 @@ public class UseraddressServiceImpl implements UseraddressService {
             useraddresses.setPhone(normalizedPhone);
         }
         useraddressRepository.save(useraddresses);
+    }
+
+    private void validateCoordinates(Double latitude, Double longitude) {
+        if ((latitude == null) != (longitude == null)) {
+            throw new BusinessException("Vui lòng cung cấp đủ kinh độ và vĩ độ.");
+        }
+        if (latitude != null && (!Double.isFinite(latitude) || latitude < -90 || latitude > 90)) {
+            throw new BusinessException("Vĩ độ phải nằm trong khoảng từ -90 đến 90.");
+        }
+        if (longitude != null && (!Double.isFinite(longitude) || longitude < -180 || longitude > 180)) {
+            throw new BusinessException("Kinh độ phải nằm trong khoảng từ -180 đến 180.");
+        }
     }
 
     private void clearDefaultAddresses(List<Useraddresses> list) {
@@ -163,6 +179,6 @@ public class UseraddressServiceImpl implements UseraddressService {
     }
 
     private Account getCurrentAccount() {
-        return (Account) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        return SecurityUtils.requireCurrentAccount();
     }
 }
