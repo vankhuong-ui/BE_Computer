@@ -415,6 +415,7 @@ public class ChatbotServiceImpl implements ChatbotService {
                 .append(" (Hotline: ").append(StoreConstants.STORE_HOTLINE)
                 .append(", giờ hoạt động: ").append(StoreConstants.STORE_HOURS)
                 .append(", giao hàng toàn quốc).\n");
+        int baseContextLength = ctx.length();
 
         if (isCapability) {
             ctx.append("""
@@ -485,7 +486,7 @@ public class ChatbotServiceImpl implements ChatbotService {
                     .append("- Xem vị trí và đặt lịch: [Thông tin showroom](index.html#repair-center)\n");
         }
 
-        if (ctx.isEmpty()) {
+        if (ctx.length() == baseContextLength) {
             if (isGreeting) {
                 ctx.append("Khách hàng đang chào hỏi. Hãy chào lại thân thiện và giới thiệu bạn hỗ trợ tìm sản phẩm, giá, tồn kho, bảo hành, sửa chữa và thanh toán.");
             } else if (isThanks) {
