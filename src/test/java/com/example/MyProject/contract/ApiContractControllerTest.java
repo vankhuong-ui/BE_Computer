@@ -1,5 +1,6 @@
 package com.example.MyProject.contract;
 
+import com.example.MyProject.AUTH.controller.SystemStatusController;
 import com.example.MyProject.ORDER.controller.OrderController;
 import com.example.MyProject.ORDER.controller.PaymentController;
 import com.example.MyProject.ORDER.service.OrdersService;
@@ -44,6 +45,7 @@ class ApiContractControllerTest {
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(
+                        new SystemStatusController(),
                         new MediaController(mediaStorageService),
                         new OrderController(ordersService),
                         new PaymentController(paymentService),
@@ -71,6 +73,10 @@ class ApiContractControllerTest {
 
         mockMvc.perform(get("/api/media/missing.png"))
                 .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/online"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.status").value("UP"));
     }
 
     @Test
