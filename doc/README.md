@@ -6,11 +6,11 @@ Tài liệu mô tả nền tảng bán lẻ Laptop, PC, màn hình và phụ ki�
 
 - Catalog sản phẩm phân trang từ DB theo nhóm ngành (`LAPTOP`, `PC`, `ACCESSORY`), danh mục, thương hiệu, khoảng giá; hỗ trợ nhập/xuất Excel (`.xlsx`).
 - Quản lý tồn kho tập trung tại showroom chính `HN-THAIHA` (khóa xóa vĩnh viễn chi nhánh và chặn vô hiệu hóa chi nhánh trụ sở chính).
-- Đặt giao hàng toàn quốc (hỗ trợ chọn ghim tọa độ trên bản đồ Leaflet/OpenStreetMap) hoặc nhận trực tiếp tại showroom.
+- Đặt giao hàng toàn quốc (tích hợp chọn 63 Tỉnh/Quận/Phường Việt Nam, định vị GPS 1 chạm và ghim tọa độ trên bản đồ Leaflet/OpenStreetMap) hoặc nhận trực tiếp tại showroom.
 - Giỏ hàng lưu bền vững trên PostgreSQL kết hợp Redis tăng tốc đọc/đồng bộ.
 - Thanh toán trực tuyến SePay/VietQR (Webhook fail-closed + tín hiệu WebSocket thời gian thực) và VNPay (`HMAC-SHA512`), gửi email biên nhận & mã Serial bảo hành tự động qua Brevo HTTP API.
-- Thông báo người dùng & quản trị lưu DB (`notifications`) kèm chuông thông báo thời gian thực qua WebSocket.
-- Bảo hành điện tử theo Serial từng máy, đặt lịch sửa chữa tại cửa hàng hoặc tận nơi, đánh giá sản phẩm đã mua có bộ lọc ngôn từ & quản trị xóa vi phạm.
+- Thông báo người dùng & quản trị lưu DB (`notifications`) kèm chuông thông báo thời gian thực qua WebSocket (tự động chuyển sang Bottom Sheet trên Mobile).
+- Bảo hành điện tử theo Serial từng máy, đặt lịch sửa chữa tại cửa hàng hoặc tận nơi, đánh giá sản phẩm đã mua có bộ kiểm duyệt bình luận 2 lớp & quản trị xóa vi phạm.
 - Chatbot AI Hybrid kết hợp dữ liệu sản phẩm/tồn kho thực tế với Groq LLM và bộ trả lời dự phòng nội bộ khi không có khóa API hoặc lỗi mạng.
 - Ảnh sản phẩm hỗ trợ tải trực tiếp từ máy tính & gallery nhiều ảnh lưu bền vững trong PostgreSQL (`media_files`, `product_images`), trả HTTP `404` chuẩn khi tệp không tồn tại.
 
@@ -32,11 +32,13 @@ Tài liệu mô tả nền tảng bán lẻ Laptop, PC, màn hình và phụ ki�
 - [Luồng 02 — Giỏ hàng và đặt hàng một showroom](./flows/02-luong-gio-hang-dat-hang-kho-mot-showroom.md)
 - [Luồng 03 — Thanh toán SePay và VNPay](./flows/03-luong-thanh-toan-sepay-vnpay.md)
 - [Luồng 04 — Chatbot AI Hybrid](./flows/04-luong-ai-chatbot-hybrid.md)
-- [Luồng 05 — Bảo hành, sửa chữa và đánh giá](./flows/05-luong-bao-hanh-dat-lich-sua-chua.md)
+- [Luồng 05 — Bảo hành và đặt lịch sửa chữa](./flows/05-luong-bao-hanh-dat-lich-sua-chua.md)
+- [Luồng 06 — Đánh giá sản phẩm & Kiểm duyệt bình luận 2 lớp](./flows/06-luong-danh-gia-kiem-duyet-binh-luan.md)
+- [Luồng 07 — Địa chỉ nhận hàng, Hành chính 3 cấp & Định vị bản đồ](./flows/07-luong-dia-chi-nhan-hang-va-dinh-vi-ban-do.md)
 - [Frontend README](../../FE_Computer/README.md)
 
 ## Trạng thái và lưu ý vận hành
 
 - `V23__single_store_media_and_schema_optimization.sql` là migration **Non-Destructive** (không `DROP TABLE`, không `DROP COLUMN`): kích hoạt duy nhất chi nhánh chính `HN-THAIHA`, cộng dồn tồn kho các chi nhánh phụ về kho chính, đồng thời tạo bảng `media_files`, `product_images` và cột `products.warranty_months`.
 - `V24__add_delivery_address_coordinates.sql` bổ sung `ADD COLUMN IF NOT EXISTS` cho tọa độ `latitude`/`longitude` của sổ địa chỉ giao hàng.
-- Kiểm thử tự động: chạy `.\gradlew.bat test --no-daemon` trong `BE_Computer` (71 tests) và `npm test` trong `FE_Computer` (15 tests).
+- Kiểm thử tự động: chạy `.\gradlew.bat test --no-daemon` trong `BE_Computer` (71 tests) và `npm test` trong `FE_Computer` (16 tests).

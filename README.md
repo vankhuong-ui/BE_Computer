@@ -14,7 +14,9 @@ Backend thương mại điện tử và dịch vụ hậu mãi cho Laptop, PC, m
 - [Giỏ hàng và đặt hàng một showroom](./doc/flows/02-luong-gio-hang-dat-hang-kho-mot-showroom.md)
 - [Thanh toán SePay/VNPay](./doc/flows/03-luong-thanh-toan-sepay-vnpay.md)
 - [Chatbot AI Hybrid](./doc/flows/04-luong-ai-chatbot-hybrid.md)
-- [Bảo hành, sửa chữa và đánh giá](./doc/flows/05-luong-bao-hanh-dat-lich-sua-chua.md)
+- [Bảo hành và đặt lịch sửa chữa](./doc/flows/05-luong-bao-hanh-dat-lich-sua-chua.md)
+- [Đánh giá sản phẩm & Kiểm duyệt bình luận](./doc/flows/06-luong-danh-gia-kiem-duyet-binh-luan.md)
+- [Địa chỉ nhận hàng, Hành chính 3 cấp & Định vị bản đồ](./doc/flows/07-luong-dia-chi-nhan-hang-va-dinh-vi-ban-do.md)
 
 ## Chạy local
 
