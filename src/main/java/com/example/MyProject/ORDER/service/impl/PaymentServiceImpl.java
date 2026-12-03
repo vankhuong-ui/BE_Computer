@@ -218,7 +218,7 @@ public class PaymentServiceImpl implements PaymentService {
         long amount = order.getTotalAmount().longValue();
 
         String qrUrl = String.format(
-                "https://qr.sepay.vn/img?acc=%s&bank=%s&amount=%d&des=%s&template=compact",
+                "https://qr.sepay.vn/img?acc=%s&bank=%s&amount=%d&des=%s&template=qronly",
                 URLEncoder.encode(sePayConfig.getAccountNumber(), StandardCharsets.UTF_8),
                 URLEncoder.encode(sePayConfig.getBankName(), StandardCharsets.UTF_8),
                 amount,
