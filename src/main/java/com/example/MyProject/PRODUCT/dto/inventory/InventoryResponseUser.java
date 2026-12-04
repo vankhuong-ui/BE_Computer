@@ -4,7 +4,5 @@ public record InventoryResponseUser(
         Long id,
         Long productId,
         String productName,
-        int soluong,
-        int selled
-) {
-}
+        boolean inStock
+) {}

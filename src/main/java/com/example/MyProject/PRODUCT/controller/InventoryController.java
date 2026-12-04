@@ -65,6 +65,7 @@ public class InventoryController extends BaseController {
     }
 
     @GetMapping("/search")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<InventoryResponse> searchInventory(
             @RequestParam("nameProduct") String nameProduct
     ) {

@@ -19,6 +19,7 @@ import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
 import com.example.MyProject.REVIEW.dto.review.ProductRatingSummary;
 import com.example.MyProject.REVIEW.service.ReviewStatsService;
+import com.example.MyProject.common.SecurityUtils;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -284,6 +285,7 @@ public class ProductServiceImpl implements ProductService {
             }
         }
 
+        boolean isAdmin = SecurityUtils.isCurrentAdmin();
         List<ResponseProduct> result = new ArrayList<>(products.size());
         for (Products p : products) {
             ResponseProduct base = productMapper.toReponse(p);
@@ -315,9 +317,10 @@ public class ProductServiceImpl implements ProductService {
                     base.brandsName(),
                     base.categoriesName(),
                     groupType,
-                    totalStock,
+                    isAdmin ? totalStock : null,
                     avgRating,
-                    reviewCount
+                    reviewCount,
+                    totalStock > 0
             ));
         }
         return result;

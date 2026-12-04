@@ -20,6 +20,7 @@ public record ResponseProduct(
         String groupType,
         Integer totalStock,
         Double avgRating,
-        Long reviewCount
+        Long reviewCount,
+        Boolean inStock
 ) {
 }

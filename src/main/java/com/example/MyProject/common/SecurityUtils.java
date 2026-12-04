@@ -24,6 +24,16 @@ public final class SecurityUtils {
         return account;
     }
 
+    public static boolean isCurrentAdmin() {
+        return findCurrentAccount()
+                .map(Account::getRole)
+                .filter(role -> role != null && !role.isBlank())
+                .map(role -> java.util.Arrays.stream(role.split(","))
+                        .map(String::trim)
+                        .anyMatch(r -> "ADMIN".equalsIgnoreCase(r) || "ROLE_ADMIN".equalsIgnoreCase(r)))
+                .orElse(false);
+    }
+
     public static Optional<Account> findCurrentAccount() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof Account account && account.getId() != null) {

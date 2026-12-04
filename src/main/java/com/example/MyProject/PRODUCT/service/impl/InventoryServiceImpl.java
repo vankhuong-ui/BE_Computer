@@ -169,10 +169,9 @@ public class InventoryServiceImpl implements InventoryService {
 
         List<Inventory> activeRows = inventoryRepository.findByProducts_IdIn(List.of(productId));
         int qty = activeRows.stream().mapToInt(i -> Math.max(0, i.getSoluong())).sum();
-        int selled = activeRows.stream().mapToInt(i -> Math.max(0, i.getSelled())).sum();
         Long invId = activeRows.isEmpty() ? productId : activeRows.get(0).getId();
 
-        return new InventoryResponseUser(invId, product.getId(), product.getNameProduct(), qty, selled);
+        return new InventoryResponseUser(invId, product.getId(), product.getNameProduct(), qty > 0);
     }
 
     @Override
