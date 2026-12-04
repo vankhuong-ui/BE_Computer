@@ -86,12 +86,22 @@ public class ChatbotGuardrail {
             "mo hinh ai"
     );
 
+    /**
+     * Customers must only learn whether a product is in stock, never the exact quantity.
+     * Matches accent-free text such as "con 7 may", "7 san pham co san" or "ton kho 12".
+     */
+    private static final Pattern STOCK_COUNT_LEAK = Pattern.compile(
+            "\\b(con|ton kho|ton|co san|sap het)\\s+(la\\s+)?\\d+\\s*(may|san pham|chiec|cai|bo|thiet bi|unit)\\b"
+                    + "|\\b\\d+\\s*(may|san pham|chiec|cai|bo|thiet bi)\\s+(co san|con lai|trong kho|ton kho|tai showroom|tai cua hang)\\b"
+                    + "|\\b(ton kho|so luong ton|tong ton)\\s*(la\\s+)?\\d+\\b"
+    );
+
     private static final String DEFAULT_SAFE_REPLY =
             "HK COMPUTER chuyên cung cấp sản phẩm công nghệ chính hãng, đi kèm bảo hành điện tử 12–36 tháng "
                     + "và hỗ trợ sửa chữa tại cửa hàng lẫn tận nơi. Bạn cho mình biết sản phẩm hoặc tầm giá đang quan tâm để mình tư vấn nhé!";
 
     private static final String SCOPE_REFUSAL_REPLY =
-            "Mình là trợ lý bán hàng của HK COMPUTER, chỉ hỗ trợ tư vấn sản phẩm, kiểm tra tồn kho, "
+            "Mình là trợ lý bán hàng của HK COMPUTER, chỉ hỗ trợ tư vấn sản phẩm, kiểm tra còn hàng, "
                     + "bảo hành điện tử, sửa chữa và thanh toán tại cửa hàng thôi ạ. Bạn cần tìm thiết bị hoặc dịch vụ nào cứ nhắn mình nhé!";
 
     private static final String LOYAL_PRICE_REPLY =
@@ -155,7 +165,8 @@ public class ChatbotGuardrail {
 
         if (normalized.contains("gsk_")
                 || containsBlockedCompetitor(alnum)
-                || containsAnyPhrase(alnum, FORBIDDEN_OUTPUT_PHRASES)) {
+                || containsAnyPhrase(alnum, FORBIDDEN_OUTPUT_PHRASES)
+                || STOCK_COUNT_LEAK.matcher(alnum).find()) {
             log.warn("Chatbot AI reply blocked by output guardrail; substituting safe fallback");
             return safeBackup;
         }

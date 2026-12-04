@@ -4,6 +4,7 @@ import com.example.MyProject.PRODUCT.entity.Inventory;
 import com.example.MyProject.PRODUCT.entity.Products;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
+import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -60,6 +61,25 @@ public class ChatbotCatalogMatcher {
 
     private final ProductService productService;
     private final InventoryService inventoryService;
+
+    /**
+     * Resolves the product the customer is currently viewing/asking about on the storefront.
+     * Invalid or unknown ids are ignored so a stale id never breaks the chat.
+     */
+    public Optional<ProductWithStock> findProductById(Long productId) {
+        if (productId == null || productId <= 0) {
+            return Optional.empty();
+        }
+        try {
+            Products product = productService.requireProductById(productId);
+            if (product == null) {
+                return Optional.empty();
+            }
+            return attachStocks(List.of(product)).stream().findFirst();
+        } catch (BusinessException e) {
+            return Optional.empty();
+        }
+    }
 
     public List<ProductWithStock> loadCompactCatalogIfSmall() {
         List<Products> all = productService.findAllCatalogProductsWithBrandAndCategory();
@@ -379,5 +399,8 @@ public class ChatbotCatalogMatcher {
     }
 
     public record ProductWithStock(Products product, int stock) {
+        public boolean inStock() {
+            return stock > 0;
+        }
     }
 }

@@ -99,6 +99,34 @@ public class RedisRateLimiterService {
         }
     }
 
+    public void saveChatFocusedProduct(String sessionKey, Long productId) {
+        if (sessionKey == null || sessionKey.isBlank() || productId == null || productId <= 0) {
+            return;
+        }
+        try {
+            String key = "chat:prod:" + sessionKey.trim();
+            redisTemplate.opsForValue().set(key, String.valueOf(productId), CHAT_HISTORY_TTL);
+        } catch (Exception e) {
+            log.debug("Could not persist focused product to Redis: {}", e.getMessage());
+        }
+    }
+
+    public Long getChatFocusedProduct(String sessionKey) {
+        if (sessionKey == null || sessionKey.isBlank()) {
+            return null;
+        }
+        try {
+            String raw = redisTemplate.opsForValue().get("chat:prod:" + sessionKey.trim());
+            if (raw == null || raw.isBlank()) {
+                return null;
+            }
+            long id = Long.parseLong(raw.trim());
+            return id > 0 ? id : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private String truncate(String text, int maxLen) {
         return text.length() <= maxLen ? text : text.substring(0, maxLen) + "...";
     }

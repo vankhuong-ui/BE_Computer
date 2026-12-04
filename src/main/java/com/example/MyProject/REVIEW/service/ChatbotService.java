@@ -11,4 +11,11 @@ public interface ChatbotService {
     default String chatFromClient(String message, String sessionId, String clientIp) {
         return chat(message, sessionId != null && !sessionId.isBlank() ? sessionId : clientIp);
     }
+
+    /**
+     * Chat with the product the customer is currently viewing (productId may be null).
+     */
+    default String chatFromClient(String message, String sessionId, String clientIp, Long productId) {
+        return chatFromClient(message, sessionId, clientIp);
+    }
 }

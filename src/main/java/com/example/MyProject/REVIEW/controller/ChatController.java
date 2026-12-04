@@ -30,7 +30,21 @@ public class ChatController extends BaseController {
         String sessionId = request.get("sessionId");
         String clientIp = httpRequest != null ? httpRequest.getRemoteAddr() : null;
 
-        String response = chatbotService.chatFromClient(message, sessionId, clientIp);
+        Long productId = parseProductId(request.get("productId"));
+
+        String response = chatbotService.chatFromClient(message, sessionId, clientIp, productId);
         return successDataResponse("Chat thành công!", response);
+    }
+
+    private Long parseProductId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            long id = Long.parseLong(raw.trim());
+            return id > 0 ? id : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }
