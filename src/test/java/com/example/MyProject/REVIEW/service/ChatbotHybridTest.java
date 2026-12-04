@@ -9,6 +9,7 @@ import com.example.MyProject.PRODUCT.entity.Products;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
 import com.example.MyProject.REVIEW.service.impl.ChatbotServiceImpl;
+import com.example.MyProject.common.exception.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,7 +30,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.never;
@@ -183,7 +187,8 @@ class ChatbotHybridTest {
 
         assertThat(reply).contains("Laptop Asus Vivobook 15");
         assertThat(reply).contains("15.990.000₫");
-        assertThat(reply).contains("Còn hàng (7 sản phẩm)");
+        assertThat(reply).contains("Còn hàng");
+        assertThat(reply).doesNotContain("7 sản phẩm");
         assertThat(reply).contains("detailproductuser.html?id=1");
         assertThat(reply).doesNotContain("Laptop Asus ROG Strix");
         assertThat(reply).doesNotContain("Laptop Dell Inspiron 15");
@@ -303,7 +308,7 @@ class ChatbotHybridTest {
                 .andExpect(content().string(containsString("\"role\":\"user\"")))
                 .andExpect(content().string(containsString("Laptop Asus Vivobook 15")))
                 .andRespond(withSuccess(
-                        "{\"choices\":[{\"message\":{\"content\":\"Dạ HK COMPUTER hiện còn Laptop Asus Vivobook 15 giá 15.990.000₫ (còn 4 chiếc) ạ! [Xem & mua Laptop Asus Vivobook 15](detailproductuser.html?id=5)\"}}]}",
+                        "{\"choices\":[{\"message\":{\"content\":\"Dạ HK COMPUTER hiện còn Laptop Asus Vivobook 15 giá 15.990.000₫ (Còn hàng) ạ! [Xem & mua Laptop Asus Vivobook 15](detailproductuser.html?id=5)\"}}]}",
                         MediaType.APPLICATION_JSON));
 
         String reply = chatbotService.chat("Tư vấn giúp mình laptop Asus Vivobook");
@@ -361,12 +366,12 @@ class ChatbotHybridTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().string(containsString("\"model\":\"openai/gpt-oss-120b\"")))
                 .andRespond(withSuccess(
-                        "{\"choices\":[{\"message\":{\"content\":\"HK COMPUTER hiện có Laptop Asus Vivobook 15 giá 15.990.000₫ còn 4 sản phẩm ạ!\"}}]}",
+                        "{\"choices\":[{\"message\":{\"content\":\"HK COMPUTER hiện có Laptop Asus Vivobook 15 giá 15.990.000₫ (Còn hàng) ạ!\"}}]}",
                         MediaType.APPLICATION_JSON));
 
         String reply = chatbotService.chat("Tư vấn giúp mình laptop Asus Vivobook");
 
-        assertThat(reply).isEqualTo("HK COMPUTER hiện có Laptop Asus Vivobook 15 giá 15.990.000₫ còn 4 sản phẩm ạ!");
+        assertThat(reply).isEqualTo("HK COMPUTER hiện có Laptop Asus Vivobook 15 giá 15.990.000₫ (Còn hàng) ạ!");
         mockServer.verify();
     }
 
@@ -409,12 +414,13 @@ class ChatbotHybridTest {
         String reply = chatbotService.chat("Laptop Asus Vivobook còn hàng không?");
 
         assertThat(reply).doesNotContain("Không thể kết nối");
-        assertThat(reply).contains("Laptop Asus Vivobook 15").contains("Còn hàng (4 sản phẩm)");
+        assertThat(reply).contains("Laptop Asus Vivobook 15").contains("Còn hàng");
+        assertThat(reply).doesNotContain("4 sản phẩm");
         mockServer.verify();
     }
 
     @Test
-    void singleStoreInventoryQueryReportsExactStockAtShowroom() {
+    void singleStoreInventoryQueryReportsAvailabilityWithoutExactCount() {
         Products dell5500 = createProduct(9L, "Laptop Dell Latitude 5500", "Dell", "Laptop",
                 new BigDecimal("8490000"), "Core i5 | 16GB | 512GB SSD", "Laptop văn phòng");
 
@@ -423,9 +429,61 @@ class ChatbotHybridTest {
         when(productService.findAllCatalogProductsWithBrandAndCategory()).thenReturn(List.of(dell5500));
         when(inventoryService.findInventoriesByProductIds(anyList())).thenReturn(List.of(inv));
 
-        String reply = chatbotService.chat("Dell Latitude 5500 còn hàng tại showroom không?");
-        assertThat(reply).contains("Còn hàng (7 sản phẩm)");
+        String reply = chatbotService.chat("Dell Latitude 5500 còn bao nhiêu máy tại showroom?");
+        assertThat(reply).contains("Còn hàng");
+        assertThat(reply).doesNotContain("7 sản phẩm").doesNotContain("còn 7");
         assertThat(reply).doesNotContain("08:00");
+    }
+
+    @Test
+    void outputGuardrailBlocksLeakedStockQuantityFromModel() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "gsk_test_123");
+
+        Products laptop = createProduct(5L, "Laptop Asus Vivobook 15", "Asus", "Laptop",
+                new BigDecimal("15990000"), "Core i5 / 16GB", "Laptop văn phòng");
+        when(productService.findAllCatalogProductsWithBrandAndCategory()).thenReturn(List.of(laptop));
+        when(inventoryService.findInventoriesByProductIds(anyList())).thenReturn(List.of(createInventory(laptop, 4)));
+
+        mockServer.expect(requestTo(GROQ_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(
+                        "{\"choices\":[{\"message\":{\"content\":\"Dạ shop hiện còn 4 chiếc Laptop Asus Vivobook 15 trong kho ạ.\"}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        String reply = chatbotService.chat("Laptop Asus Vivobook còn bao nhiêu máy?");
+
+        assertThat(reply).contains("Laptop Asus Vivobook 15").contains("Còn hàng");
+        assertThat(reply).doesNotContain("4 chiếc").doesNotContain("còn 4");
+        mockServer.verify();
+    }
+
+    @Test
+    void chatWithProductIdFocusesViewedProductAndAnswersDeicticQuestion() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "");
+        when(rateLimiterService.checkRequest(anyString(), anyInt(), any(Duration.class)))
+                .thenReturn(RateLimitDecision.ALLOWED);
+
+        Products laptop = createProduct(5L, "Laptop Asus Vivobook 15", "Asus", "Laptop",
+                new BigDecimal("15990000"), "Core i5 / 16GB / 512GB SSD", "Laptop văn phòng mỏng nhẹ");
+        when(productService.requireProductById(5L)).thenReturn(laptop);
+        when(inventoryService.findInventoriesByProductIds(anyList())).thenReturn(List.of(createInventory(laptop, 4)));
+
+        String reply = chatbotService.chatFromClient("Máy này còn hàng không?", "sess-prod-5", "1.2.3.4", 5L);
+
+        assertThat(reply).contains("Laptop Asus Vivobook 15").contains("Còn hàng");
+        assertThat(reply).doesNotContain("4 sản phẩm");
+        verify(rateLimiterService).saveChatFocusedProduct(anyString(), eq(5L));
+    }
+
+    @Test
+    void chatWithUnknownProductIdFallsBackSafelyWithoutError() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "");
+        ReflectionTestUtils.setField(chatbotService, "rateLimiterService", null);
+        when(productService.requireProductById(99999L)).thenThrow(new BusinessException("Không tìm thấy sản phẩm"));
+
+        String reply = chatbotService.chatFromClient("Xin chào shop", "sess-unknown", "1.2.3.4", 99999L);
+
+        assertThat(reply).contains("HK COMPUTER");
     }
 
     private Products createProduct(
