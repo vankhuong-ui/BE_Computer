@@ -109,41 +109,41 @@ public interface OrdersRepository extends JpaRepository<Orders, Long> {
             value = """
                 SELECT o.id
                 FROM Orders o
-                WHERE (:status IS NULL OR UPPER(o.status) = :status)
+                WHERE (:status = '' OR UPPER(o.status) = :status)
                   AND (
-                    :keyword IS NULL
-                    OR (:orderId IS NOT NULL AND o.id = :orderId)
-                    OR LOWER(COALESCE(o.receiverName, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(o.receiverPhone, '')) LIKE CONCAT('%', :keyword, '%')
+                    :keywordPattern = ''
+                    OR (:orderId > 0 AND o.id = :orderId)
+                    OR LOWER(COALESCE(o.receiverName, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(o.receiverPhone, '')) LIKE :keywordPattern
                     OR EXISTS (
                         SELECT oi.id
                         FROM OrderItem oi
                         WHERE oi.order = o
-                          AND LOWER(COALESCE(oi.products.nameProduct, '')) LIKE CONCAT('%', :keyword, '%')
+                          AND LOWER(COALESCE(oi.products.nameProduct, '')) LIKE :keywordPattern
                     )
                   )
                 """,
             countQuery = """
                 SELECT COUNT(o.id)
                 FROM Orders o
-                WHERE (:status IS NULL OR UPPER(o.status) = :status)
+                WHERE (:status = '' OR UPPER(o.status) = :status)
                   AND (
-                    :keyword IS NULL
-                    OR (:orderId IS NOT NULL AND o.id = :orderId)
-                    OR LOWER(COALESCE(o.receiverName, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(o.receiverPhone, '')) LIKE CONCAT('%', :keyword, '%')
+                    :keywordPattern = ''
+                    OR (:orderId > 0 AND o.id = :orderId)
+                    OR LOWER(COALESCE(o.receiverName, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(o.receiverPhone, '')) LIKE :keywordPattern
                     OR EXISTS (
                         SELECT oi.id
                         FROM OrderItem oi
                         WHERE oi.order = o
-                          AND LOWER(COALESCE(oi.products.nameProduct, '')) LIKE CONCAT('%', :keyword, '%')
+                          AND LOWER(COALESCE(oi.products.nameProduct, '')) LIKE :keywordPattern
                     )
                   )
                 """
     )
     Page<Long> findOrderIdsByFilters(
             @Param("status") String status,
-            @Param("keyword") String keyword,
+            @Param("keywordPattern") String keywordPattern,
             @Param("orderId") Long orderId,
             Pageable pageable
     );

@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 @Slf4j
 @Component
@@ -165,13 +166,18 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
                 StandardCharsets.UTF_8
         );
         String encodedEmail = URLEncoder.encode(account.getGmail(), StandardCharsets.UTF_8);
+        String normalizedRole = account.getRole() != null ? account.getRole() : "USER";
+        boolean isAdmin = Arrays.stream(normalizedRole.split(","))
+                .map(String::trim)
+                .anyMatch(r -> r.equalsIgnoreCase("ADMIN") || r.equalsIgnoreCase("ROLE_ADMIN"));
+        String targetPage = isAdmin ? "/trangchu-admin.html" : "/trangchu.html";
         String redirectUrl =
-                baseUrl + "/trangchu.html"
+                baseUrl + targetPage
                         + "#accessToken=" + accessToken
                         + "&id=" + account.getId()
                         + "&gmail=" + encodedEmail
                         + "&accountname=" + encodedName
-                        + "&role=" + (account.getRole() != null ? account.getRole() : "USER");
+                        + "&role=" + URLEncoder.encode(normalizedRole, StandardCharsets.UTF_8);
 
         if (request.getSession(false) != null) {
             request.getSession(false).invalidate();

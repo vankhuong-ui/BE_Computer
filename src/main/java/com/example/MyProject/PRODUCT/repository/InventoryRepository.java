@@ -39,11 +39,11 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
                     LEFT JOIN FETCH p.brands b
                     LEFT JOIN FETCH p.categories c
                     WHERE br.active = true
-                      AND (:keyword IS NULL OR :keyword = ''
-                           OR LOWER(p.nameProduct) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(COALESCE(b.nameBrands, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(COALESCE(c.nameCategories, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
-                      AND (:stockState IS NULL OR :stockState = ''
+                      AND (:keywordPattern = ''
+                           OR LOWER(p.nameProduct) LIKE :keywordPattern
+                           OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern)
+                      AND (:stockState = ''
                            OR (:stockState = 'IN_STOCK' AND i.soluong > 0)
                            OR (:stockState = 'LOW_STOCK' AND i.soluong > 0 AND i.soluong <= 3)
                            OR (:stockState = 'OUT_OF_STOCK' AND i.soluong <= 0))
@@ -55,18 +55,18 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
                     LEFT JOIN p.brands b
                     LEFT JOIN p.categories c
                     WHERE br.active = true
-                      AND (:keyword IS NULL OR :keyword = ''
-                           OR LOWER(p.nameProduct) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(COALESCE(b.nameBrands, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                           OR LOWER(COALESCE(c.nameCategories, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
-                      AND (:stockState IS NULL OR :stockState = ''
+                      AND (:keywordPattern = ''
+                           OR LOWER(p.nameProduct) LIKE :keywordPattern
+                           OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern)
+                      AND (:stockState = ''
                            OR (:stockState = 'IN_STOCK' AND i.soluong > 0)
                            OR (:stockState = 'LOW_STOCK' AND i.soluong > 0 AND i.soluong <= 3)
                            OR (:stockState = 'OUT_OF_STOCK' AND i.soluong <= 0))
                     """
     )
     Page<Inventory> searchWarehouseInventory(
-            @Param("keyword") String keyword,
+            @Param("keywordPattern") String keywordPattern,
             @Param("stockState") String stockState,
             Pageable pageable
     );

@@ -31,8 +31,8 @@ public class RepairBookingController extends BaseController {
     @GetMapping("/my-bookings")
     @PreAuthorize("hasAnyAuthority('USER', 'ADMIN', 'ROLE_USER', 'ROLE_ADMIN')")
     public ApiResponse<Page<RepairBookingResponse>> getMyBookings(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size
     ) {
         PageRequest pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
         return successDataResponse("Lấy lịch hẹn sửa chữa thành công!", repairBookingService.getMyBookings(pageable));
@@ -42,11 +42,11 @@ public class RepairBookingController extends BaseController {
     @GetMapping("/admin/all")
     @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<Page<RepairBookingResponse>> getAllBookings(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String status,
-            @RequestParam(required = false) String serviceMethod,
-            @RequestParam(required = false) String keyword
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "serviceMethod", required = false) String serviceMethod,
+            @RequestParam(name = "keyword", required = false) String keyword
     ) {
         PageRequest pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
         return successDataResponse(

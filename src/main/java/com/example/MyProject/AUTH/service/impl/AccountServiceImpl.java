@@ -111,11 +111,16 @@ public class AccountServiceImpl implements AccountService {
 
     @Override
     public List<AccountResponse> searchByEmail(String accountname, String email) {
-        List<Account> list = accountRepository.findByGmailOrAccountname(email, accountname);
-        if (list.isEmpty()) {
-            throw new BusinessException("Không tìm thấy tài khoản phù hợp");
+        String nameQuery = accountname != null ? accountname.trim() : "";
+        String emailQuery = email != null ? email.trim() : "";
+        if (nameQuery.isEmpty() && emailQuery.isEmpty()) {
+            return List.of();
         }
-        List<AccountResponse> listrq = new ArrayList<>();
+        String effectiveEmail = emailQuery.isEmpty() ? nameQuery : emailQuery;
+        String effectiveName = nameQuery.isEmpty() ? emailQuery : nameQuery;
+        List<Account> list = accountRepository
+                .findByGmailContainingIgnoreCaseOrAccountnameContainingIgnoreCaseOrderByIdAsc(effectiveEmail, effectiveName);
+        List<AccountResponse> listrq = new ArrayList<>(list.size());
         for (Account ac : list) {
             listrq.add(accountMapper.toResponse(ac));
         }

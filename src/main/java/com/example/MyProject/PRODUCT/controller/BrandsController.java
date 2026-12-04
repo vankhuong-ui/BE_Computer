@@ -23,19 +23,19 @@ public class BrandsController extends BaseController {
         return successDataResponse("List Brands",list);
     }
     @PostMapping("/create")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> createBrands(@RequestBody BrandsRequest brandsRequest){
         brandsService.CreateBrands(brandsRequest);
         return successResponse("Create Brands success");
     }
     @PutMapping("/{id}/update")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> updateBrands(@PathVariable("id") Long id,@RequestBody BrandsRequest brandsRequest){
         brandsService.UpdateBrands(id,brandsRequest);
         return successResponse("Update Brands success");
     }
     @DeleteMapping("/{id}/delete")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> deleteBrands(@PathVariable("id") Long id){
         brandsService.DeleteBrands(id);
         return successResponse("Delete Brands success");

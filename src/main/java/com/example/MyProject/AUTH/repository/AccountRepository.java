@@ -12,7 +12,8 @@ import java.util.Optional;
 
 @Repository
 public interface AccountRepository extends JpaRepository<Account,Long> {
-        List<Account> findByGmailOrAccountname(String accountname, String gmail);
+        List<Account> findByGmailOrAccountname(String gmail, String accountname);
+        List<Account> findByGmailContainingIgnoreCaseOrAccountnameContainingIgnoreCaseOrderByIdAsc(String gmail, String accountname);
         boolean existsBygmail(String gmail);
         Optional<Account> findBygmail(String gmail);
         Optional<Account> findByGoogleid(String googleId);

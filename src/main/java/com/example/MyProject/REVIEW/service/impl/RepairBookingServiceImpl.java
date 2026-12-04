@@ -155,14 +155,14 @@ public class RepairBookingServiceImpl implements RepairBookingService {
         String normalizedStatus = normalizeFilter(status, Set.of(
                 "PENDING", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED"), "trạng thái lịch sửa chữa");
         String normalizedMethod = normalizeFilter(serviceMethod, Set.of("AT_STORE", "AT_HOME"), "hình thức sửa chữa");
-        String normalizedKeyword = normalizeSearchKeyword(keyword);
+        String keywordPattern = normalizeKeywordPattern(keyword);
         return repairBookingRepository.searchAdminBookings(
-                normalizedStatus, normalizedMethod, normalizedKeyword, pageable).map(this::toResponse);
+                normalizedStatus, normalizedMethod, keywordPattern, pageable).map(this::toResponse);
     }
 
     private String normalizeFilter(String value, Set<String> allowedValues, String label) {
         if (value == null || value.isBlank() || "ALL".equalsIgnoreCase(value.trim())) {
-            return null;
+            return "";
         }
         String normalized = value.trim().toUpperCase(Locale.ROOT);
         if (!allowedValues.contains(normalized)) {
@@ -171,15 +171,15 @@ public class RepairBookingServiceImpl implements RepairBookingService {
         return normalized;
     }
 
-    private String normalizeSearchKeyword(String keyword) {
+    private String normalizeKeywordPattern(String keyword) {
         if (keyword == null || keyword.isBlank()) {
-            return null;
+            return "";
         }
         String normalized = keyword.trim().toLowerCase(Locale.ROOT);
         if (normalized.length() > 100) {
             throw new BusinessException("Từ khóa tìm kiếm không được vượt quá 100 ký tự");
         }
-        return normalized;
+        return normalized.isBlank() ? "" : "%" + normalized + "%";
     }
 
     @Transactional
@@ -215,11 +215,7 @@ public class RepairBookingServiceImpl implements RepairBookingService {
     @Override
     @Transactional(readOnly = true)
     public long countPendingBookings() {
-        return repairBookingRepository.findAll().stream()
-                .filter(r -> r.getStatus() == null
-                        || "PENDING".equalsIgnoreCase(r.getStatus())
-                        || "CONFIRMED".equalsIgnoreCase(r.getStatus()))
-                .count();
+        return repairBookingRepository.countPendingOrConfirmed();
     }
 
     private LocalDate parseAppointmentDate(String value) {

@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 @Service
@@ -131,9 +132,15 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     @Transactional(readOnly = true)
     public Page<InventoryResponse> showInventory(String keyword, String stockState, Pageable pageable) {
+        String keywordPattern = (keyword != null && !keyword.isBlank())
+                ? "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%"
+                : "";
+        String normalizedState = (stockState != null && !stockState.isBlank() && !"ALL".equalsIgnoreCase(stockState.trim()))
+                ? stockState.trim().toUpperCase(Locale.ROOT)
+                : "";
         Page<Inventory> page = inventoryRepository.searchWarehouseInventory(
-                keyword != null ? keyword.trim() : null,
-                stockState != null ? stockState.trim() : null,
+                keywordPattern,
+                normalizedState,
                 pageable
         );
         return page.map(inventoryMapper::toResponse);
@@ -142,8 +149,11 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     @Transactional(readOnly = true)
     public InventoryResponse searchInventory(String nameProduct) {
+        String keywordPattern = (nameProduct != null && !nameProduct.isBlank())
+                ? "%" + nameProduct.trim().toLowerCase(Locale.ROOT) + "%"
+                : "";
         List<Inventory> list = inventoryRepository.searchWarehouseInventory(
-                nameProduct, null, Pageable.ofSize(1)
+                keywordPattern, "", Pageable.ofSize(1)
         ).getContent();
         if (list.isEmpty()) {
             throw new BusinessException("Không tìm thấy tồn kho cho sản phẩm: " + nameProduct);

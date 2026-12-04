@@ -48,29 +48,29 @@ public class AccountController extends BaseController {
     private final AccountService accountService;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<Page<AccountResponse>> showAccount(
             @RequestParam(name = "page_no", defaultValue = "0") int page,
             @RequestParam(name = "page_size", defaultValue = "10") int size,
-            @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "asc") String sortDir
+            @RequestParam(name = "sortBy", defaultValue = "id") String sortBy,
+            @RequestParam(name = "sortDir", defaultValue = "asc") String sortDir
     ) {
         Pageable pageable = ProcessPageable.createPageable(page, size, sortBy, sortDir);
         return ApiResponse.successData(accountService.listAccount(pageable));
     }
 
     @PutMapping("/{id}/enable")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> updateAccount(@PathVariable("id") Long id, @RequestBody Boolean enabled) {
         accountService.changeAccountStatus(id, enabled);
         return createSuccessResponse("update enable success");
     }
 
     @GetMapping("/gmail")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<List<AccountResponse>> searchAccount(
-            @RequestParam(required = false) String accountname,
-            @RequestParam(required = false) String gmail
+            @RequestParam(name = "accountname", required = false) String accountname,
+            @RequestParam(name = "gmail", required = false) String gmail
     ) {
         return createSuccessWithMessage(
                 "Đã tìm thấy Account!",

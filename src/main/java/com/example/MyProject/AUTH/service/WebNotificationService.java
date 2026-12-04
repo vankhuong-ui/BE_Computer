@@ -8,4 +8,6 @@ public interface WebNotificationService {
     NotificationFeedResponse getMyNotifications(int page, int size);
     void markAsRead(Long notificationId);
     void markAllAsRead();
+    void deleteNotification(Long notificationId);
+    void deleteAllNotifications();
 }

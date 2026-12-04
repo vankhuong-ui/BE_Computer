@@ -233,13 +233,14 @@ public class WarrantyServiceImpl implements WarrantyService {
         String normalizedStatus = normalizeClaimStatus(status);
         String normalizedKeyword = normalizeSearchKeyword(keyword);
         Long orderId = parseOrderId(normalizedKeyword);
+        String keywordPattern = normalizedKeyword.isEmpty() ? "" : "%" + normalizedKeyword + "%";
         return warrantyClaimRepository.searchAdminClaims(
-                normalizedStatus, normalizedKeyword, orderId, pageable).map(this::toResponse);
+                normalizedStatus, keywordPattern, orderId != null ? orderId : -1L, pageable).map(this::toResponse);
     }
 
     private String normalizeClaimStatus(String status) {
         if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status.trim())) {
-            return null;
+            return "";
         }
         String normalized = status.trim().toUpperCase(Locale.ROOT);
         if (!Set.of("PENDING", "RECEIVED", "REPAIRING", "COMPLETED", "REJECTED").contains(normalized)) {
@@ -250,13 +251,13 @@ public class WarrantyServiceImpl implements WarrantyService {
 
     private String normalizeSearchKeyword(String keyword) {
         if (keyword == null || keyword.isBlank()) {
-            return null;
+            return "";
         }
         String normalized = keyword.trim().replaceFirst("(?i)^(#|DH)\\s*", "").toLowerCase(Locale.ROOT);
         if (normalized.length() > 100) {
             throw new BusinessException("Từ khóa tìm kiếm không được vượt quá 100 ký tự");
         }
-        return normalized.isBlank() ? null : normalized;
+        return normalized.isBlank() ? "" : normalized;
     }
 
     private Long parseOrderId(String keyword) {
@@ -305,10 +306,7 @@ public class WarrantyServiceImpl implements WarrantyService {
     @Override
     @Transactional(readOnly = true)
     public long countPendingClaims() {
-        return warrantyClaimRepository.findAll().stream()
-                .filter(w -> w.getStatus() == null
-                        || (!"COMPLETED".equalsIgnoreCase(w.getStatus()) && !"REJECTED".equalsIgnoreCase(w.getStatus())))
-                .count();
+        return warrantyClaimRepository.countActiveClaims();
     }
 
     private List<WarrantyCardResponse> buildCardsFromOrder(Orders order) {

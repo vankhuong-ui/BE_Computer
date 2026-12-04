@@ -33,8 +33,8 @@ public class ProductController extends BaseController {
     public ApiResponse<Page<ResponseProduct>> showAll(
             @RequestParam(name = "page_no", defaultValue = "0") int page,
             @RequestParam(name = "page_size", defaultValue = "10") int size,
-            @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "asc") String sortDir
+            @RequestParam(name = "sortBy", defaultValue = "id") String sortBy,
+            @RequestParam(name = "sortDir", defaultValue = "asc") String sortDir
     ) {
         Pageable pageable = ProcessPageable.createPageable(page, size, sortBy, sortDir);
         return successDataResponse("Get Product success", productService.ListAll(pageable));
@@ -67,8 +67,8 @@ public class ProductController extends BaseController {
             @PathVariable("id") Long id,
             @RequestParam(name = "page_no", defaultValue = "0") int page,
             @RequestParam(name = "page_size", defaultValue = "10") int size,
-            @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "asc") String sortDir
+            @RequestParam(name = "sortBy", defaultValue = "id") String sortBy,
+            @RequestParam(name = "sortDir", defaultValue = "asc") String sortDir
     ) {
         Pageable pageable = ProcessPageable.createPageable(page, size, sortBy, sortDir);
         return successDataResponse("Get Product success", productService.listWithBrands(id, pageable));
@@ -79,8 +79,8 @@ public class ProductController extends BaseController {
             @PathVariable("id") Long id,
             @RequestParam(name = "page_no", defaultValue = "0") int page,
             @RequestParam(name = "page_size", defaultValue = "10") int size,
-            @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "asc") String sortDir
+            @RequestParam(name = "sortBy", defaultValue = "id") String sortBy,
+            @RequestParam(name = "sortDir", defaultValue = "asc") String sortDir
     ) {
         Pageable pageable = ProcessPageable.createPageable(page, size, sortBy, sortDir);
         return successDataResponse("Get Product success", productService.listWithCategories(id, pageable));
@@ -92,29 +92,29 @@ public class ProductController extends BaseController {
             @PathVariable("id2") Long id2,
             @RequestParam(name = "page_no", defaultValue = "0") int page,
             @RequestParam(name = "page_size", defaultValue = "10") int size,
-            @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "asc") String sortDir
+            @RequestParam(name = "sortBy", defaultValue = "id") String sortBy,
+            @RequestParam(name = "sortDir", defaultValue = "asc") String sortDir
     ) {
         Pageable pageable = ProcessPageable.createPageable(page, size, sortBy, sortDir);
         return successDataResponse("Get Product success", productService.listWithCategoriesAndBrands(id1, id2, pageable));
     }
 
     @PostMapping("/create")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> createProduct(@RequestBody RequestProduct requestProduct) {
         productService.createProduct(requestProduct);
         return successResponse("Create product success!");
     }
 
     @PutMapping("/{id}/update")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> updateProduct(@PathVariable("id") Long id, @RequestBody RequestProduct requestProduct) {
         productService.updateProduct(id, requestProduct);
         return successResponse("Update product success!");
     }
 
     @DeleteMapping("/{id}/delete")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> deleteProduct(@PathVariable("id") Long id) {
         productService.deleteProduct(id);
         return successResponse("delete product success!");
@@ -125,8 +125,8 @@ public class ProductController extends BaseController {
             @RequestParam("nameProduct") String nameProduct,
             @RequestParam(name = "page_no", defaultValue = "0") int page,
             @RequestParam(name = "page_size", defaultValue = "10") int size,
-            @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "asc") String sortDir
+            @RequestParam(name = "sortBy", defaultValue = "id") String sortBy,
+            @RequestParam(name = "sortDir", defaultValue = "asc") String sortDir
     ) {
         Pageable pageable = ProcessPageable.createPageable(page, size, sortBy, sortDir);
         ResponseSearchProduct responseSearchProduct = productService.searchProduct(nameProduct, pageable);

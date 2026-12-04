@@ -22,42 +22,45 @@ public interface WarrantyClaimRepository extends JpaRepository<WarrantyClaim, Lo
     @EntityGraph(attributePaths = {"order", "product", "account"})
     Page<WarrantyClaim> findAll(Pageable pageable);
 
+    @Query("SELECT COUNT(w) FROM WarrantyClaim w WHERE w.status IS NULL OR UPPER(w.status) NOT IN ('COMPLETED', 'REJECTED')")
+    long countActiveClaims();
+
     @EntityGraph(attributePaths = {"order", "product", "account"})
     @Query(
             value = """
                 SELECT claim
                 FROM WarrantyClaim claim
-                WHERE (:status IS NULL OR UPPER(claim.status) = :status)
+                WHERE (:status = '' OR UPPER(claim.status) = :status)
                   AND (
-                    :keyword IS NULL
-                    OR LOWER(COALESCE(claim.serialCode, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(claim.contactPhone, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(claim.issueType, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(claim.description, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(claim.product.nameProduct, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(claim.account.gmail, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR (:orderId IS NOT NULL AND claim.order.id = :orderId)
+                    :keywordPattern = ''
+                    OR LOWER(COALESCE(claim.serialCode, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(claim.contactPhone, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(claim.issueType, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(claim.description, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(claim.product.nameProduct, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(claim.account.gmail, '')) LIKE :keywordPattern
+                    OR (:orderId > 0 AND claim.order.id = :orderId)
                   )
                 """,
             countQuery = """
                 SELECT COUNT(claim)
                 FROM WarrantyClaim claim
-                WHERE (:status IS NULL OR UPPER(claim.status) = :status)
+                WHERE (:status = '' OR UPPER(claim.status) = :status)
                   AND (
-                    :keyword IS NULL
-                    OR LOWER(COALESCE(claim.serialCode, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(claim.contactPhone, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(claim.issueType, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(claim.description, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(claim.product.nameProduct, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR LOWER(COALESCE(claim.account.gmail, '')) LIKE CONCAT('%', :keyword, '%')
-                    OR (:orderId IS NOT NULL AND claim.order.id = :orderId)
+                    :keywordPattern = ''
+                    OR LOWER(COALESCE(claim.serialCode, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(claim.contactPhone, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(claim.issueType, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(claim.description, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(claim.product.nameProduct, '')) LIKE :keywordPattern
+                    OR LOWER(COALESCE(claim.account.gmail, '')) LIKE :keywordPattern
+                    OR (:orderId > 0 AND claim.order.id = :orderId)
                   )
                 """
     )
     Page<WarrantyClaim> searchAdminClaims(
             @Param("status") String status,
-            @Param("keyword") String keyword,
+            @Param("keywordPattern") String keywordPattern,
             @Param("orderId") Long orderId,
             Pageable pageable
     );

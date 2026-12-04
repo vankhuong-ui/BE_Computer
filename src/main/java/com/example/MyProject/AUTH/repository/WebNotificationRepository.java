@@ -23,4 +23,12 @@ public interface WebNotificationRepository extends JpaRepository<WebNotification
     @Modifying
     @Query("UPDATE WebNotification n SET n.read = true WHERE n.account.id = :accountId AND n.read = false")
     int markAllReadByAccountId(@Param("accountId") Long accountId);
+
+    @Modifying
+    @Query("DELETE FROM WebNotification n WHERE n.id = :id AND n.account.id = :accountId")
+    int deleteByIdAndAccountId(@Param("id") Long id, @Param("accountId") Long accountId);
+
+    @Modifying
+    @Query("DELETE FROM WebNotification n WHERE n.account.id = :accountId")
+    int deleteAllByAccountId(@Param("accountId") Long accountId);
 }

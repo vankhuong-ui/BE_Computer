@@ -65,12 +65,12 @@ public class PaymentController extends BaseController {
     }
 
     @GetMapping("/order/history")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<Page<PaymentResponse>> getPaymentsByOrder(
             @RequestParam(name = "page_no", defaultValue = "0") int page,
             @RequestParam(name = "page_size", defaultValue = "10") int size,
-            @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "asc") String sortDir
+            @RequestParam(name = "sortBy", defaultValue = "id") String sortBy,
+            @RequestParam(name = "sortDir", defaultValue = "asc") String sortDir
     ) {
         Pageable pageable = ProcessPageable.createPageable(
                 page,

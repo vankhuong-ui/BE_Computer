@@ -255,8 +255,9 @@ public class OrdersServiceImpl implements OrdersService {
         String normalizedStatus = normalizeOrderStatus(status);
         String normalizedKeyword = normalizeSearchKeyword(keyword);
         Long orderId = parseOrderId(normalizedKeyword);
+        String keywordPattern = normalizedKeyword.isEmpty() ? "" : "%" + normalizedKeyword + "%";
         Page<Long> idPage = ordersRepository.findOrderIdsByFilters(
-                normalizedStatus, normalizedKeyword, orderId, pageable);
+                normalizedStatus, keywordPattern, orderId != null ? orderId : -1L, pageable);
         if (idPage.isEmpty()) {
             return Page.empty(pageable);
         }
@@ -270,7 +271,7 @@ public class OrdersServiceImpl implements OrdersService {
 
     private String normalizeOrderStatus(String status) {
         if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status.trim())) {
-            return null;
+            return "";
         }
         String normalized = status.trim().toUpperCase(Locale.ROOT);
         if (!Set.of("UNPAID", "COMPLETED", "CANCELLED").contains(normalized)) {
@@ -281,13 +282,13 @@ public class OrdersServiceImpl implements OrdersService {
 
     private String normalizeSearchKeyword(String keyword) {
         if (keyword == null || keyword.isBlank()) {
-            return null;
+            return "";
         }
         String normalized = keyword.trim().replaceFirst("(?i)^(#|DH)\\s*", "").toLowerCase(Locale.ROOT);
         if (normalized.length() > 100) {
             throw new BusinessException("Từ khóa tìm kiếm không được vượt quá 100 ký tự");
         }
-        return normalized.isBlank() ? null : normalized;
+        return normalized.isBlank() ? "" : normalized;
     }
 
     private Long parseOrderId(String keyword) {

@@ -21,7 +21,7 @@ public class InventoryController extends BaseController {
     private final InventoryService inventoryService;
 
     @PostMapping("/create")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> createInventory(@RequestBody InventoryRequest inventoryRequest) {
         inventoryService.createInventory(inventoryRequest);
         return successResponse("Khởi tạo / bổ sung kho thành công!");
@@ -29,7 +29,7 @@ public class InventoryController extends BaseController {
 
     // Nhập thêm hàng (Cộng dồn vào tồn hiện tại)
     @PutMapping("/{id}/soluong")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> updateSoluong(
             @PathVariable("id") Long id,
             @RequestParam("luongnhap") int luongnhap
@@ -40,7 +40,7 @@ public class InventoryController extends BaseController {
 
     // Kiểm kê / điều chỉnh tồn thực tế
     @PutMapping("/{id}/adjust")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> adjustSoluong(
             @PathVariable("id") Long id,
             @RequestParam("soluong") int exactSoluong
@@ -50,14 +50,14 @@ public class InventoryController extends BaseController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<Page<InventoryResponse>> showInventory(
             @RequestParam(name = "keyword", required = false) String keyword,
             @RequestParam(name = "stock_state", required = false) String stockState,
             @RequestParam(name = "page_no", defaultValue = "0") int page,
             @RequestParam(name = "page_size", defaultValue = "12") int size,
-            @RequestParam(defaultValue = "id") String sortBy,
-            @RequestParam(defaultValue = "asc") String sortDir
+            @RequestParam(name = "sortBy", defaultValue = "id") String sortBy,
+            @RequestParam(name = "sortDir", defaultValue = "asc") String sortDir
     ) {
         Pageable pageable = ProcessPageable.createPageable(page, size, sortBy, sortDir);
         Page<InventoryResponse> response = inventoryService.showInventory(keyword, stockState, pageable);

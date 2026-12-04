@@ -22,19 +22,19 @@ public class CategoriesController extends BaseController {
         return successDataResponse("Get Categories success",categoriesResponseList);
     }
     @PostMapping("/create")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> createCategories(@RequestBody CategoriesRequest categoriesRequest){
         categoriesService.createCategories(categoriesRequest);
         return successResponse("Create Categories success");
     }
     @PutMapping("/{id}/update")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> updateCategories(@PathVariable("id") Long id , @RequestBody CategoriesRequest categoriesRequest){
         categoriesService.updateCategories(id,categoriesRequest);
         return successResponse("Update Categories success");
     }
     @DeleteMapping("/{id}/delete")
-    @PreAuthorize("hasAnyRole('ADMIN')")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> deleteCategories(@PathVariable("id") Long id){
         categoriesService.deleteCategories(id);
         return successResponse("Delete Categories success");

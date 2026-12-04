@@ -168,6 +168,26 @@ public class WebNotificationServiceImpl implements WebNotificationService {
         notificationRepository.markAllReadByAccountId(current.getId());
     }
 
+    @Override
+    @Transactional
+    public void deleteNotification(Long notificationId) {
+        if (notificationId == null) {
+            throw new BusinessException("Mã thông báo không hợp lệ");
+        }
+        Account current = requireCurrentAccount();
+        int deleted = notificationRepository.deleteByIdAndAccountId(notificationId, current.getId());
+        if (deleted == 0) {
+            throw new BusinessException("Thông báo không tồn tại hoặc không thuộc tài khoản của bạn");
+        }
+    }
+
+    @Override
+    @Transactional
+    public void deleteAllNotifications() {
+        Account current = requireCurrentAccount();
+        notificationRepository.deleteAllByAccountId(current.getId());
+    }
+
     private Account requireCurrentAccount() {
         return SecurityUtils.requireCurrentAccount();
     }
