@@ -45,6 +45,7 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
                            OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern)
                       AND (:stockState = ''
                            OR (:stockState = 'IN_STOCK' AND i.soluong > 0)
+                           OR (:stockState = 'NEED_RESTOCK' AND i.soluong <= 3)
                            OR (:stockState = 'LOW_STOCK' AND i.soluong > 0 AND i.soluong <= 3)
                            OR (:stockState = 'OUT_OF_STOCK' AND i.soluong <= 0))
                     """,
@@ -61,6 +62,7 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
                            OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern)
                       AND (:stockState = ''
                            OR (:stockState = 'IN_STOCK' AND i.soluong > 0)
+                           OR (:stockState = 'NEED_RESTOCK' AND i.soluong <= 3)
                            OR (:stockState = 'LOW_STOCK' AND i.soluong > 0 AND i.soluong <= 3)
                            OR (:stockState = 'OUT_OF_STOCK' AND i.soluong <= 0))
                     """
