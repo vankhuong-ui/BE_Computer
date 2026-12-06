@@ -8,15 +8,18 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Rule-based hardware performance & 1080p FPS estimator grounded strictly in a product's actual
- * CPU/GPU/RAM specs stored in the catalog. Never fabricates hardware specs not present on the item.
+ * Universal Spec-to-Requirement Analyzer grounded strictly in each product's actual
+ * CPU / GPU / RAM / SSD / Display specs in the catalog.
+ * Handles gaming/FPS estimates as well as study, office/accounting, programming/VM/Docker,
+ * 2D/3D design, video editing, portability, and upgradeability questions without fabricating specs.
  */
 public final class ChatbotPerformanceAdvisor {
 
-    private static final Set<String> PERFORMANCE_NOISE_TOKENS = Set.of(
+    private static final Set<String> PERFORMANCE_NOISE_TOKENS = Set.copyOf(List.of(
             "fps", "frame", "hz", "game", "gaming", "choi", "chien", "cay", "muot", "on", "tot",
             "lag", "giat", "nong", "mat", "setting", "max", "low", "medium", "high", "ultra", "fullhd", "1080p",
             "valorant", "valo", "lol", "lmht", "lien", "minh", "huyen", "thoai",
@@ -25,10 +28,13 @@ public final class ChatbotPerformanceAdvisor {
             "naraka", "apex", "overwatch", "minecraft", "roblox",
             "wukong", "black", "myth", "cyberpunk", "elden", "ring", "aaa",
             "do", "hoa", "thiet", "ke", "render", "dung", "phim", "video", "edit",
-            "premiere", "photoshop", "pts", "illustrator", "ai", "capcut", "lightroom",
-            "autocad", "cad", "revit", "sketchup", "blender", "solidworks", "3d", "2d",
-            "code", "coding", "lap", "trinh", "it", "van", "phong", "hoc", "tap", "sinh", "vien"
-    );
+            "premiere", "photoshop", "pts", "illustrator", "ai", "capcut", "lightroom", "davinci", "canva", "figma",
+            "autocad", "cad", "revit", "sketchup", "blender", "solidworks", "3ds", "3d", "2d",
+            "code", "coding", "lap", "trinh", "it", "cntt", "docker", "android", "studio", "vmware", "ao",
+            "excel", "word", "office", "misa", "toan", "van", "phong", "hoc", "tap", "sinh", "vien",
+            "dap", "ung", "phu", "hop", "nhu", "cau", "tac", "vu", "chay", "nang", "cap", "du", "khong",
+            "pin", "mong", "nhe", "mang", "di", "stream", "livestream"
+    ));
 
     private static final Pattern HIGH_GPU_PATTERN = Pattern.compile(
             "\\b(rtx\\s*(3060|3070|3080|4060|4070|4080|4090)|rx\\s*(6600|6700|7600|7700))\\b",
@@ -42,6 +48,9 @@ public final class ChatbotPerformanceAdvisor {
             "\\b(rtx\\s*(2050|3050)|gtx\\s*(1650|1660)|rx\\s*(6500|5500)|mx\\s*(450|550))\\b",
             Pattern.CASE_INSENSITIVE
     );
+    private static final Pattern RAM_GB_PATTERN = Pattern.compile("(\\d{1,2})\\s*gb(?:\\s*ram|\\s*ddr\\d)?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SSD_PATTERN = Pattern.compile("(\\d{3,4}\\s*gb|\\d\\s*tb)\\s*(?:ssd|nvme)?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern REFRESH_HZ_PATTERN = Pattern.compile("(\\d{2,3})\\s*hz", Pattern.CASE_INSENSITIVE);
 
     private ChatbotPerformanceAdvisor() {
     }
@@ -57,8 +66,13 @@ public final class ChatbotPerformanceAdvisor {
                 "valorant", "lien minh", "lol", "lmht", "cs2", "csgo", "pubg", "gta",
                 "fc online", "fifa", "fo4", "dota", "genshin", "naraka", "apex",
                 "minecraft", "roblox", "wukong", "cyberpunk", "elden ring", "game aaa",
-                "lam do hoa", "dung phim", "render", "premiere", "photoshop", "autocad",
-                "sketchup", "blender", "capcut", "hoc lap trinh", "viet code")) {
+                "lam do hoa", "do hoa", "dung phim", "edit video", "render", "premiere", "davinci",
+                "photoshop", "illustrator", "lightroom", "canva", "figma", "autocad", "revit",
+                "sketchup", "blender", "solidworks", "capcut",
+                "lap trinh", "viet code", "hoc it", "hoc cntt", "docker", "android studio", "may ao", "vmware",
+                "van phong", "hoc tap", "ke toan", "excel", "misa",
+                "dap ung", "phu hop", "chay duoc", "chay on", "lam duoc", "dung duoc", "co on khong",
+                "nang cap", "mong nhe", "mang di hoc", "mang di lam", "livestream")) {
             if (padded.contains(" " + phrase + " ")) {
                 return true;
             }
@@ -85,7 +99,7 @@ public final class ChatbotPerformanceAdvisor {
         for (String heavy : List.of(
                 "pubg", "gta", "gtav", "cs2", "wukong", "cyberpunk", "elden ring", "aaa",
                 "naraka", "apex", "144 fps", "144fps", "200 fps", "200fps", "max setting",
-                "render", "premiere", "blender", "3d", "chien game nang")) {
+                "render", "premiere", "davinci", "blender", "revit", "solidworks", "3d", "chien game nang")) {
             if (padded.contains(" " + heavy + " ")) {
                 return true;
             }
@@ -101,41 +115,117 @@ public final class ChatbotPerformanceAdvisor {
             return List.of();
         }
         boolean preferDgpu = requiresDedicatedGpu(normalizedAlnum);
+        boolean prefer16Gb = requires16GbRam(normalizedAlnum);
         return allCatalog.stream()
                 .filter(item -> !isAccessoryOrMonitor(item.product()))
                 .sorted(Comparator
-                        .comparingInt((ProductWithStock item) -> scoreHardwareForWorkload(item, preferDgpu))
+                        .comparingInt((ProductWithStock item) -> scoreHardwareForWorkload(item, preferDgpu, prefer16Gb))
                         .reversed())
                 .limit(Math.max(1, limit))
                 .toList();
+    }
+
+    /**
+     * Builds a concise, factual hardware capability profile from the product's real specs
+     * so Groq AI can accurately evaluate ANY user requirement (not limited to fixed game lists).
+     */
+    public static String buildHardwareProfile(Products product) {
+        if (product == null) return "";
+        String rawText = combineRawSpecs(product);
+        if (isMonitor(rawText)) {
+            int hz = extractRefreshHz(rawText);
+            return hz > 0
+                    ? "Loại: Màn hình (" + hz + "Hz, hiển thị mượt tới " + hz + " FPS tùy PC/Laptop kết nối)"
+                    : "Loại: Màn hình hiển thị (FPS phụ thuộc PC/Laptop kết nối)";
+        }
+        if (isAccessory(rawText, product)) {
+            return "Loại: Phụ kiện ngoại vi (hỗ trợ thao tác/âm thanh, không quyết định hiệu năng xử lý của máy)";
+        }
+
+        HardwareTier tier = detectTier(rawText);
+        int ramGb = extractRamGb(rawText);
+        boolean isHighPowerCpu = rawText.contains("hx") || rawText.contains("13500h") || rawText.contains("13420h")
+                || rawText.contains("13650") || rawText.contains("13400f") || rawText.contains("12400f")
+                || rawText.contains("ryzen 7") || rawText.contains("core i7") || rawText.contains("core i9");
+
+        String gpuClass = switch (tier) {
+            case HIGH_DGPU -> "Card rời hiệu năng cao (chiến mượt eSports 180-300+ FPS, AAA 65-100 FPS, dựng phim 2K/4K & 3D)";
+            case MID_RTX4050 -> "Card rời tầm trung (eSports 170-250 FPS, PUBG/GTA V 85-120 FPS, Premiere/AutoCAD 2D-3D tốt)";
+            case ENTRY_DGPU -> "Card rời phổ thông (eSports 130-190 FPS, PUBG/GTA V 65-95 FPS Medium, đồ họa 2D & dựng clip 1080p ổn)";
+            case IGPU -> "Đồ họa tích hợp iGPU (mượt văn phòng/học tập/code web/Photoshop cơ bản, LOL/Valorant ~60-100 FPS Low-Med; hạn chế game nặng & 3D)";
+        };
+        String ramNote = ramGb >= 16
+                ? "RAM " + ramGb + "GB (đa nhiệm tốt, chạy ổn Docker/máy ảo/nhiều tab)"
+                : (ramGb > 0
+                        ? "RAM " + ramGb + "GB (đủ văn phòng/học tập cơ bản; hơi hạn chế nếu mở máy ảo/Docker/dựng phim nặng)"
+                        : "RAM theo thông số máy");
+        String cpuNote = isHighPowerCpu ? "CPU hiệu năng tốt" : "CPU tiết kiệm điện / phổ thông";
+        return cpuNote + " | " + ramNote + " | " + gpuClass;
     }
 
     public static String estimateSummary(Products product, String normalizedAlnum) {
         if (product == null) {
             return "";
         }
-        String rawText = ((product.getNameProduct() != null ? product.getNameProduct() : "") + " "
-                + (product.getSpecs() != null ? product.getSpecs() : "") + " "
-                + (product.getCategories() != null && product.getCategories().getNameCategories() != null
-                        ? product.getCategories().getNameCategories() : ""))
-                .toLowerCase(Locale.ROOT);
+        String rawText = combineRawSpecs(product);
 
         if (isMonitor(rawText)) {
-            return "Đây là màn hình hiển thị (không tự quyết định mức FPS; FPS phụ thuộc vào cấu hình PC/Laptop kết nối, còn tần số quét màn hình giúp hiển thị mượt theo số Hz tương ứng).";
+            int hz = extractRefreshHz(rawText);
+            return hz > 0
+                    ? "Đây là màn hình " + hz + "Hz (không tự tạo FPS; khi nối với PC/Laptop mạnh sẽ hiển thị mượt tối đa " + hz + " FPS)."
+                    : "Đây là màn hình hiển thị (không tự quyết định mức FPS; FPS phụ thuộc vào cấu hình PC/Laptop kết nối).";
         }
         if (isAccessory(rawText, product)) {
-            return "Đây là phụ kiện ngoại vi hỗ trợ thao tác/trải nghiệm sử dụng, không quyết định mức FPS khi chơi game (FPS phụ thuộc vào CPU/GPU của Laptop hoặc PC).";
+            return "Đây là phụ kiện ngoại vi hỗ trợ thao tác/trải nghiệm sử dụng, không quyết định hiệu năng xử lý hay mức FPS của máy.";
         }
 
         HardwareTier tier = detectTier(rawText);
-        boolean has16GbPlus = rawText.contains("16gb") || rawText.contains("32gb") || rawText.contains("64gb");
+        int ramGb = extractRamGb(rawText);
+        boolean has16GbPlus = ramGb >= 16;
         String targetGame = detectSpecificGameLabel(normalizedAlnum);
 
+        // 1. Specific game or explicit FPS query
+        if (targetGame != null || isExplicitGamingQuery(normalizedAlnum)) {
+            return switch (tier) {
+                case HIGH_DGPU -> buildHighGpuEstimate(targetGame, normalizedAlnum);
+                case MID_RTX4050 -> buildMidGpuEstimate(targetGame, normalizedAlnum);
+                case ENTRY_DGPU -> buildEntryGpuEstimate(targetGame, normalizedAlnum);
+                case IGPU -> buildIgpuEstimate(targetGame, normalizedAlnum, has16GbPlus);
+            };
+        }
+
+        // 2. Programming / IT / Docker / VM / Android Studio
+        if (isProgrammingOrVmQuery(normalizedAlnum)) {
+            if (has16GbPlus) {
+                return "**Đáp ứng mượt** học IT, lập trình (VS Code, IntelliJ, web, Python) và chạy ổn Docker / máy ảo cơ bản nhờ RAM " + ramGb + "GB."
+                        + (tier == HardwareTier.IGPU ? " Nếu làm AI/Deep Learning hoặc game 3D thì nên chọn máy có card rời RTX." : " Có card rời nên hỗ trợ thêm cả đồ họa/AI cơ bản.");
+            }
+            return "**Đáp ứng ổn** học lập trình cơ bản (web, C/C++, Java, Python); tuy nhiên RAM " + (ramGb > 0 ? ramGb + "GB" : "8GB")
+                    + " sẽ hơi thiếu khi mở đồng thời Docker, Android Studio hoặc máy ảo (nên chọn bản 16GB RAM).";
+        }
+
+        // 3. 3D / Heavy Render / AutoCAD / Blender / Premiere
+        if (isHeavyCreativeQuery(normalizedAlnum)) {
+            return switch (tier) {
+                case HIGH_DGPU -> "**Đáp ứng rất tốt** dựng phim Premiere/DaVinci 2K–4K, AutoCAD 3D, Blender, Revit nhờ card đồ họa rời hiệu năng cao" + (has16GbPlus ? " và RAM " + ramGb + "GB." : ".");
+                case MID_RTX4050 -> "**Đáp ứng tốt** dựng phim Full HD/2K, AutoCAD 2D/3D và thiết kế đồ họa nhờ card rời tầm trung.";
+                case ENTRY_DGPU -> "**Đáp ứng ổn mức vừa** cho Premiere 1080p, AutoCAD 2D/3D cơ bản và chỉnh sửa ảnh; nếu render 3D/4K nặng nên chọn RTX 4060 trở lên.";
+                case IGPU -> "**Chưa phù hợp** cho render 3D hoặc dựng phim nặng vì máy dùng đồ họa tích hợp (iGPU); máy chỉ ổn cho AutoCAD 2D nhẹ, Photoshop/CapCut cơ bản.";
+            };
+        }
+
+        // 4. Office / Study / Accounting (Excel, Word, MISA)
+        if (isOfficeOrStudyQuery(normalizedAlnum)) {
+            return "**Đáp ứng rất mượt** học tập, văn phòng, Word, Excel, MISA và họp trực tuyến."
+                    + (has16GbPlus ? " RAM " + ramGb + "GB giúp mở nhiều tab và file dữ liệu nặng thoải mái." : " Đủ gọn nhẹ cho nhu cầu văn phòng tiêu chuẩn.");
+        }
+
+        // 5. General suitability / "máy này đáp ứng được nhu cầu nào?"
         return switch (tier) {
-            case HIGH_DGPU -> buildHighGpuEstimate(targetGame, normalizedAlnum);
-            case MID_RTX4050 -> buildMidGpuEstimate(targetGame, normalizedAlnum);
-            case ENTRY_DGPU -> buildEntryGpuEstimate(targetGame, normalizedAlnum);
-            case IGPU -> buildIgpuEstimate(targetGame, normalizedAlnum, has16GbPlus);
+            case HIGH_DGPU -> "**Đáp ứng toàn diện**: chiến mượt game eSports (200+ FPS) & game AAA (65–100 FPS 1080p High), dựng phim 2K/4K, đồ họa 3D và lập trình nặng.";
+            case MID_RTX4050 -> "**Đáp ứng rất tốt**: chiến game eSports (~170–250 FPS), PUBG/GTA V (~85–120 FPS), dựng video 1080p/2K, đồ họa và lập trình.";
+            case ENTRY_DGPU -> "**Đáp ứng tốt đa nhu cầu**: học tập, lập trình, đồ họa 2D, dựng clip 1080p và chơi game eSports (~130–190 FPS), PUBG/GTA V mức Medium.";
+            case IGPU -> "**Phù hợp nhất cho học tập, văn phòng, kế toán, lập trình cơ bản và Photoshop/Canva nhẹ**; có thể giải trí LOL/Valorant ~60–90 FPS (Low), không phù hợp game nặng hay render 3D.";
         };
     }
 
@@ -143,83 +233,107 @@ public final class ChatbotPerformanceAdvisor {
         if (targetGame != null) {
             return switch (targetGame) {
                 case "Valorant", "Liên Minh Huyền Thoại (LOL)", "FC Online" ->
-                        "Ước tính chơi **" + targetGame + "** đạt khoảng **200–300+ FPS** (1080p High, rất mượt cho màn 144Hz–240Hz; tham khảo tùy thiết lập).";
+                        "**Đáp ứng rất mượt**: ước tính **" + targetGame + "** đạt **~200–300+ FPS** (1080p High; ước tính tham khảo tùy thiết lập).";
                 case "CS2" ->
-                        "Ước tính chơi **CS2** đạt khoảng **160–230 FPS** (1080p Medium–High; tham khảo tùy thiết lập).";
+                        "**Đáp ứng rất mượt**: ước tính **CS2** đạt **~160–230 FPS** (1080p Medium–High; ước tính tham khảo tùy thiết lập).";
                 case "PUBG", "GTA V", "Apex Legends", "Genshin Impact" ->
-                        "Ước tính chơi **" + targetGame + "** đạt khoảng **100–140 FPS** (1080p High; Genshin khóa trần 60 FPS mặc định rất mượt).";
+                        "**Đáp ứng mượt**: ước tính **" + targetGame + "** đạt **~100–140 FPS** (1080p High; Genshin 60 FPS ổn định; ước tính tham khảo).";
                 default ->
-                        "Ước tính chơi **" + targetGame + "** đạt khoảng **65–100 FPS** (1080p High bật DLSS/FSR; tham khảo tùy thiết lập).";
+                        "**Đáp ứng tốt**: ước tính **" + targetGame + "** đạt **~65–100 FPS** (1080p High bật DLSS/FSR; ước tính tham khảo tùy thiết lập).";
             };
         }
-        if (isCreativeQuery(q)) {
-            return "Cấu hình card rời hiệu năng cao xử lý mượt dựng phim Premiere 2K/4K, Photoshop, AutoCAD 2D/3D và render nặng.";
-        }
-        return "Ước tính hiệu năng 1080p (tham khảo): **LOL / Valorant / CS2 ~180–280+ FPS** (High), **PUBG / GTA V ~100–140 FPS** (High), **game AAA nặng ~65–100 FPS** (High + DLSS), làm đồ họa/dựng phim rất mượt.";
+        return "Ước tính 1080p (tham khảo): **LOL / Valorant / CS2 ~180–280+ FPS**, **PUBG / GTA V ~100–140 FPS**, **game AAA ~65–100 FPS** (High + DLSS).";
     }
 
     private static String buildMidGpuEstimate(String targetGame, String q) {
         if (targetGame != null) {
             return switch (targetGame) {
                 case "Valorant", "Liên Minh Huyền Thoại (LOL)", "FC Online" ->
-                        "Ước tính chơi **" + targetGame + "** đạt khoảng **170–250 FPS** (1080p High; tham khảo tùy thiết lập).";
+                        "**Đáp ứng rất mượt**: ước tính **" + targetGame + "** đạt **~170–250 FPS** (1080p High; ước tính tham khảo).";
                 case "CS2" ->
-                        "Ước tính chơi **CS2** đạt khoảng **130–180 FPS** (1080p Medium–High; tham khảo tùy thiết lập).";
+                        "**Đáp ứng mượt**: ước tính **CS2** đạt **~130–180 FPS** (1080p Medium–High; ước tính tham khảo).";
                 case "PUBG", "GTA V", "Apex Legends", "Genshin Impact" ->
-                        "Ước tính chơi **" + targetGame + "** đạt khoảng **85–120 FPS** (1080p High; Genshin 60 FPS ổn định).";
+                        "**Đáp ứng mượt**: ước tính **" + targetGame + "** đạt **~85–120 FPS** (1080p High; Genshin 60 FPS ổn định).";
                 default ->
-                        "Ước tính chơi **" + targetGame + "** đạt khoảng **55–80 FPS** (1080p Medium–High bật DLSS; tham khảo tùy thiết lập).";
+                        "**Đáp ứng ổn**: ước tính **" + targetGame + "** đạt **~55–80 FPS** (1080p Medium–High bật DLSS; ước tính tham khảo).";
             };
         }
-        if (isCreativeQuery(q)) {
-            return "Cấu hình card rời tầm trung đáp ứng mượt Premiere Full HD/2K, Photoshop, CapCut và AutoCAD 2D/3D.";
-        }
-        return "Ước tính hiệu năng 1080p (tham khảo): **LOL / Valorant ~170–250 FPS**, **CS2 / PUBG / GTA V ~85–120 FPS** (Medium–High), **game AAA ~55–80 FPS** (bật DLSS), dựng video & đồ họa tốt.";
+        return "Ước tính 1080p (tham khảo): **LOL / Valorant ~170–250 FPS**, **CS2 / PUBG / GTA V ~85–120 FPS**, **game AAA ~55–80 FPS** (DLSS).";
     }
 
     private static String buildEntryGpuEstimate(String targetGame, String q) {
         if (targetGame != null) {
             return switch (targetGame) {
                 case "Valorant", "Liên Minh Huyền Thoại (LOL)", "FC Online" ->
-                        "Ước tính chơi **" + targetGame + "** đạt khoảng **130–190 FPS** (1080p Medium–High; tham khảo tùy thiết lập).";
+                        "**Đáp ứng mượt**: ước tính **" + targetGame + "** đạt **~130–190 FPS** (1080p Medium–High; ước tính tham khảo).";
                 case "CS2" ->
-                        "Ước tính chơi **CS2** đạt khoảng **90–130 FPS** (1080p Low–Medium; tham khảo tùy thiết lập).";
+                        "**Đáp ứng ổn**: ước tính **CS2** đạt **~90–130 FPS** (1080p Low–Medium; ước tính tham khảo).";
                 case "PUBG", "GTA V", "Apex Legends", "Genshin Impact" ->
-                        "Ước tính chơi **" + targetGame + "** đạt khoảng **65–95 FPS** (1080p Medium; Genshin 60 FPS mượt).";
+                        "**Đáp ứng ổn mức vừa**: ước tính **" + targetGame + "** đạt **~65–95 FPS** (1080p Medium; ước tính tham khảo).";
                 default ->
-                        "Ước tính chơi **" + targetGame + "** đạt khoảng **40–55 FPS** (1080p Low–Medium; với game AAA nặng nên giảm thiết lập để ổn định).";
+                        "**Đáp ứng mức cơ bản**: ước tính **" + targetGame + "** đạt **~40–55 FPS** (1080p Low–Medium; nên giảm thiết lập để ổn định).";
             };
         }
-        if (isCreativeQuery(q)) {
-            return "Có card đồ họa rời phổ thông nên làm tốt Photoshop, Illustrator, CapCut, Premiere 1080p và AutoCAD 2D/3D vừa.";
-        }
-        return "Ước tính hiệu năng 1080p (tham khảo): **LOL / Valorant / FC Online ~130–190 FPS**, **CS2 / PUBG / GTA V ~65–95 FPS** (Medium), **game AAA ~40–55 FPS** (Low–Medium), đồ họa 2D & dựng clip 1080p ổn.";
+        return "Ước tính 1080p (tham khảo): **LOL / Valorant ~130–190 FPS**, **CS2 / PUBG / GTA V ~65–95 FPS** (Medium), **game AAA ~40–55 FPS** (Low–Medium).";
     }
 
     private static String buildIgpuEstimate(String targetGame, String q, boolean has16GbPlus) {
-        String ramHint = has16GbPlus ? "" : " (nâng/chọn RAM 16GB sẽ ổn định FPS hơn)";
+        String ramHint = has16GbPlus ? "" : " (RAM 16GB sẽ ổn định hơn)";
         if (targetGame != null) {
             return switch (targetGame) {
                 case "Liên Minh Huyền Thoại (LOL)", "FC Online" ->
-                        "Máy dùng đồ họa tích hợp (iGPU), ước tính chơi **" + targetGame + "** đạt khoảng **65–100 FPS** (1080p Low–Medium" + ramHint + "; tham khảo tùy thiết lập).";
+                        "**Đáp ứng ổn ở mức nhẹ** (iGPU): ước tính **" + targetGame + "** đạt **~65–100 FPS** (1080p Low–Medium" + ramHint + "; tham khảo).";
                 case "Valorant" ->
-                        "Máy dùng đồ họa tích hợp (iGPU), ước tính chơi **Valorant** đạt khoảng **60–90 FPS** (1080p Low" + ramHint + "; tham khảo tùy thiết lập).";
+                        "**Đáp ứng ổn ở mức nhẹ** (iGPU): ước tính **Valorant** đạt **~60–90 FPS** (1080p Low" + ramHint + "; tham khảo).";
                 case "CS2", "PUBG", "GTA V", "Apex Legends", "Genshin Impact" ->
-                        "Máy dùng đồ họa tích hợp (iGPU), với **" + targetGame + "** chỉ đạt khoảng **30–45 FPS** ở 720p/1080p Low — dễ hụt FPS khi giao tranh, bạn nên cân nhắc dòng Laptop/PC có card rời RTX nếu chơi thường xuyên.";
+                        "**Chưa phù hợp** (máy dùng iGPU): **" + targetGame + "** chỉ khoảng **30–45 FPS** Low, dễ giật lag; bạn nên chọn máy có card rời RTX.";
                 default ->
-                        "Máy dùng đồ họa tích hợp (iGPU) thiên về học tập/văn phòng, **không phù hợp** chơi **" + targetGame + "** (dưới 30 FPS). Bạn nên chọn máy có card rời RTX 3050/4060 trở lên.";
+                        "**Chưa phù hợp** (máy dùng iGPU văn phòng): không đủ chạy mượt **" + targetGame + "** (<30 FPS); nên chọn dòng có card rời RTX 3050/4060.";
             };
         }
-        if (isCreativeQuery(q)) {
-            return "Máy dùng đồ họa tích hợp (iGPU): chạy mượt học tập, văn phòng, lập trình, Photoshop/Canva/CapCut cơ bản và AutoCAD 2D nhẹ; chưa phù hợp dựng 3D/render nặng.";
-        }
-        return "Máy dùng đồ họa tích hợp (iGPU — thiên về văn phòng/học tập): ước tính **LOL / FC Online ~65–100 FPS** (Low–Medium), **Valorant ~60–90 FPS** (Low" + ramHint + "); không khuyến nghị PUBG / CS2 / game AAA nặng.";
+        return "Máy dùng đồ họa tích hợp (iGPU): chơi nhẹ **LOL / FC Online ~65–100 FPS**, **Valorant ~60–90 FPS** (Low" + ramHint + "); không khuyến nghị PUBG / CS2 / game AAA.";
     }
 
-    private static boolean isCreativeQuery(String q) {
+    private static boolean isExplicitGamingQuery(String q) {
         if (q == null) return false;
         String padded = " " + q + " ";
-        for (String kw : List.of("do hoa", "render", "premiere", "photoshop", "autocad", "cad", "blender", "capcut", "lap trinh", "code")) {
+        for (String kw : List.of("fps", "choi game", "chien game", "game", "max setting")) {
+            if (padded.contains(" " + kw + " ")) return true;
+        }
+        return false;
+    }
+
+    private static boolean isProgrammingOrVmQuery(String q) {
+        if (q == null) return false;
+        String padded = " " + q + " ";
+        for (String kw : List.of("lap trinh", "code", "hoc it", "hoc cntt", "docker", "android studio", "may ao", "vmware")) {
+            if (padded.contains(" " + kw + " ")) return true;
+        }
+        return false;
+    }
+
+    private static boolean isHeavyCreativeQuery(String q) {
+        if (q == null) return false;
+        String padded = " " + q + " ";
+        for (String kw : List.of("do hoa", "render", "premiere", "davinci", "autocad", "cad", "revit", "sketchup", "blender", "solidworks", "dung phim", "edit video", "photoshop", "capcut")) {
+            if (padded.contains(" " + kw + " ")) return true;
+        }
+        return false;
+    }
+
+    private static boolean isOfficeOrStudyQuery(String q) {
+        if (q == null) return false;
+        String padded = " " + q + " ";
+        for (String kw : List.of("van phong", "hoc tap", "ke toan", "excel", "word", "misa", "sinh vien")) {
+            if (padded.contains(" " + kw + " ")) return true;
+        }
+        return false;
+    }
+
+    private static boolean requires16GbRam(String q) {
+        if (q == null) return false;
+        String padded = " " + q + " ";
+        for (String kw : List.of("docker", "android studio", "may ao", "vmware", "premiere", "davinci", "blender", "revit", "render", "pubg", "aaa")) {
             if (padded.contains(" " + kw + " ")) return true;
         }
         return false;
@@ -242,6 +356,31 @@ public final class ChatbotPerformanceAdvisor {
         return null;
     }
 
+    private static String combineRawSpecs(Products product) {
+        return ((product.getNameProduct() != null ? product.getNameProduct() : "") + " "
+                + (product.getSpecs() != null ? product.getSpecs() : "") + " "
+                + (product.getCategories() != null && product.getCategories().getNameCategories() != null
+                        ? product.getCategories().getNameCategories() : ""))
+                .toLowerCase(Locale.ROOT);
+    }
+
+    private static int extractRamGb(String rawLower) {
+        Matcher m = RAM_GB_PATTERN.matcher(rawLower);
+        int best = 0;
+        while (m.find()) {
+            int val = Integer.parseInt(m.group(1));
+            if (val == 4 || val == 8 || val == 12 || val == 16 || val == 24 || val == 32 || val == 64) {
+                best = Math.max(best, val);
+            }
+        }
+        return best;
+    }
+
+    private static int extractRefreshHz(String rawLower) {
+        Matcher m = REFRESH_HZ_PATTERN.matcher(rawLower);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
     private static HardwareTier detectTier(String rawLower) {
         if (HIGH_GPU_PATTERN.matcher(rawLower).find()) {
             return HardwareTier.HIGH_DGPU;
@@ -255,19 +394,19 @@ public final class ChatbotPerformanceAdvisor {
         return HardwareTier.IGPU;
     }
 
-    private static int scoreHardwareForWorkload(ProductWithStock item, boolean preferDgpu) {
+    private static int scoreHardwareForWorkload(ProductWithStock item, boolean preferDgpu, boolean prefer16Gb) {
         Products p = item.product();
-        String raw = ((p.getNameProduct() != null ? p.getNameProduct() : "") + " "
-                + (p.getSpecs() != null ? p.getSpecs() : "")).toLowerCase(Locale.ROOT);
+        String raw = combineRawSpecs(p);
         HardwareTier tier = detectTier(raw);
         int tierScore = switch (tier) {
             case HIGH_DGPU -> preferDgpu ? 40 : 25;
             case MID_RTX4050 -> preferDgpu ? 35 : 30;
             case ENTRY_DGPU -> 28;
-            case IGPU -> preferDgpu ? 5 : 20;
+            case IGPU -> preferDgpu ? 5 : 22;
         };
+        int ramBonus = (prefer16Gb && extractRamGb(raw) >= 16) ? 12 : 0;
         int stockBonus = item.inStock() ? 50 : 0;
-        return stockBonus + tierScore;
+        return stockBonus + tierScore + ramBonus;
     }
 
     private static boolean isMonitor(String rawLower) {
@@ -289,9 +428,7 @@ public final class ChatbotPerformanceAdvisor {
 
     private static boolean isAccessoryOrMonitor(Products p) {
         if (p == null) return true;
-        String raw = ((p.getNameProduct() != null ? p.getNameProduct() : "") + " "
-                + (p.getCategories() != null && p.getCategories().getNameCategories() != null
-                        ? p.getCategories().getNameCategories() : "")).toLowerCase(Locale.ROOT);
+        String raw = combineRawSpecs(p);
         return isMonitor(raw) || isAccessory(raw, p);
     }
 

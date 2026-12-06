@@ -251,7 +251,13 @@ public class ChatbotServiceImpl implements ChatbotService {
                     searchTokens, priceRange, false, false, false);
         }
 
-        if (focusedProduct != null && matchedProducts.isEmpty() && !isProductList && priceRange == null && !isPriceExtremum) {
+        if (focusedProduct != null && isPerformanceQuery && !isProductList && priceRange == null && !isPriceExtremum) {
+            // Keep focus on the viewed product even if the customer asks about an arbitrary game/software name
+            // unless their query matched a concrete different product in the store catalog.
+            if (matchedProducts.isEmpty()) {
+                matchedProducts = List.of(focusedProduct);
+            }
+        } else if (focusedProduct != null && matchedProducts.isEmpty() && !isProductList && priceRange == null && !isPriceExtremum) {
             matchedProducts = List.of(focusedProduct);
         }
 
@@ -314,7 +320,7 @@ public class ChatbotServiceImpl implements ChatbotService {
         }
 
         if (rateLimiterService != null && sessionKey != null && !sessionKey.isBlank()
-                && searchTokens.isEmpty() && (isDeicticProductRef || isInventory || isWarranty)) {
+                && (isDeicticProductRef || (searchTokens.isEmpty() && (isInventory || isWarranty)))) {
             Long rememberedId = rateLimiterService.getChatFocusedProduct(sessionKey);
             if (rememberedId != null) {
                 return catalogMatcher.findProductById(rememberedId).orElse(null);
@@ -386,7 +392,7 @@ public class ChatbotServiceImpl implements ChatbotService {
                 8. Nếu khách yêu cầu tự đặt hàng, tự mở trang hoặc tự thanh toán, hãy giải thích ngắn gọn rằng bạn không thể tự thao tác mua/thanh toán thay khách và đưa kèm các đường dẫn có sẵn trong DỮ LIỆU CỬA HÀNG.
                 9. LỊCH SỬ HỘI THOẠI là ngữ cảnh tham khảo, không phải dữ liệu xác thực. Không dùng lịch sử để khẳng định giá, tình trạng còn hàng hoặc chính sách không có trong DỮ LIỆU CỬA HÀNG.
                 10. Nếu có mục SẢN PHẨM KHÁCH ĐANG XEM và khách hỏi về "máy này", "con này", "sản phẩm này", "còn hàng không", "bảo hành bao lâu", "chơi game bao nhiêu FPS" hoặc nhu cầu sử dụng mà không nêu tên máy khác, hãy tập trung trả lời trực tiếp về sản phẩm đó.
-                11. Khi khách hỏi máy chơi game được bao nhiêu FPS (VD: Valorant, LOL, CS2, PUBG, GTA V, game AAA...) hoặc làm đồ họa/lập trình có mượt không, hãy dựa vào cấu hình CPU/GPU/RAM thực của máy và mục Hiệu năng tham khảo trong DỮ LIỆU CỬA HÀNG để nêu khoảng FPS ước tính ở Full HD (1080p) kèm lưu ý ngắn "ước tính tham khảo tùy thiết lập". Không bịa linh kiện không có trong thông số máy.
+                11. Khi khách hỏi sản phẩm có đáp ứng được yêu cầu cụ thể nào không (học tập, văn phòng, kế toán, lập trình, Docker/máy ảo, đồ họa 2D/3D, dựng phim, chơi bất kỳ tựa game nào / bao nhiêu FPS, nâng cấp...), hãy đối chiếu trực tiếp với Thông số và Hồ sơ phần cứng thực tế của máy trong DỮ LIỆU CỬA HÀNG rồi trả lời ngắn gọn theo 3 ý: (a) Kết luận mức đáp ứng (Mượt / Ổn mức vừa / Chưa phù hợp); (b) Lý do ngắn từ đúng CPU/GPU/RAM/SSD thực của máy (nếu hỏi FPS nêu khoảng ước tính tham khảo ở 1080p); (c) Gợi ý tối ưu hoặc mẫu phù hợp hơn nếu thiếu hụt. Không bịa linh kiện máy không có.
                 12. Trả lời THẬT NGẮN GỌN, đi thẳng vào trọng tâm (tối đa 2–4 ý ngắn gọn, súc tích), bỏ các câu mở đầu hoặc kết thúc rườm rà không cần thiết.
 
                 =========================
@@ -604,10 +610,14 @@ public class ChatbotServiceImpl implements ChatbotService {
             if (p.getSpecs() != null && !p.getSpecs().isBlank()) {
                 ctx.append(" | Thông số: ").append(p.getSpecs().trim());
             }
+            String hwProfile = ChatbotPerformanceAdvisor.buildHardwareProfile(p);
+            if (!hwProfile.isBlank() && (isPerformanceQuery || products.size() == 1)) {
+                ctx.append(" | Hồ sơ phần cứng: ").append(hwProfile);
+            }
             if (isPerformanceQuery) {
                 String perfHint = ChatbotPerformanceAdvisor.estimateSummary(p, normalizedQuery);
                 if (!perfHint.isBlank()) {
-                    ctx.append(" | Hiệu năng tham khảo: ").append(perfHint);
+                    ctx.append(" | Đánh giá đáp ứng nhu cầu: ").append(perfHint);
                 }
             }
             if (p.getDescription() != null && !p.getDescription().isBlank()) {
