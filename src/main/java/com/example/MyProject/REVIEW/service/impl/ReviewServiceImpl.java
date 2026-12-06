@@ -69,12 +69,47 @@ public class ReviewServiceImpl implements ReviewService {
         return reviewRepository.findByProductId(productId, pageable).map(reviewMapper::toResponse);
     }
 
+    @Transactional(readOnly = true)
+    @Override
+    public Page<ReviewResponse> getAdminReviews(Long productId, Integer rating, Integer maxRating, String keyword, Pageable pageable) {
+        long safeProductId = (productId != null && productId > 0) ? productId : -1L;
+        int safeRating = (rating != null && rating >= 1 && rating <= 5) ? rating : -1;
+        int safeMaxRating = (maxRating != null && maxRating >= 1 && maxRating <= 5) ? maxRating : -1;
+        String kwPattern = (keyword != null && !keyword.isBlank())
+                ? "%" + keyword.trim().toLowerCase() + "%"
+                : "";
+        return reviewRepository.filterAdminReviews(safeProductId, safeRating, safeMaxRating, kwPattern, pageable)
+                .map(reviewMapper::toResponse);
+    }
+
     @Override
     @Transactional(readOnly = true)
     public boolean isReviewed(Long orderId, Long productId) {
         Account account = SecurityUtils.requireCurrentAccount();
         ordersService.requireOwnedOrderWithDetails(orderId, account.getId());
         return reviewRepository.existsByOrderIdAndProductId(orderId, productId);
+    }
+
+    @Override
+    @Transactional
+    public void deleteMyReview(Long reviewId) {
+        if (reviewId == null) {
+            throw new BusinessException("Mã đánh giá không hợp lệ");
+        }
+        Account current = SecurityUtils.requireCurrentAccount();
+        Review review = reviewRepository.findWithDetailsById(reviewId)
+                .orElseThrow(() -> new BusinessException("Đánh giá không tồn tại hoặc đã bị xóa"));
+
+        Long ownerId = (review.getOrder() != null
+                && review.getOrder().getUseraddresses() != null
+                && review.getOrder().getUseraddresses().getAccount() != null)
+                ? review.getOrder().getUseraddresses().getAccount().getId()
+                : null;
+
+        if (ownerId == null || !ownerId.equals(current.getId())) {
+            throw new BusinessException("Bạn chỉ có thể xóa đánh giá của chính mình");
+        }
+        reviewRepository.delete(review);
     }
 
     @Override

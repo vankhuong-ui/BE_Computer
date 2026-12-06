@@ -22,6 +22,7 @@ import com.example.MyProject.REVIEW.service.ReviewStatsService;
 import com.example.MyProject.common.SecurityUtils;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -144,6 +145,7 @@ public class ProductServiceImpl implements ProductService {
             BigDecimal minPrice,
             BigDecimal maxPrice,
             Boolean inStockOnly,
+            String reviewFilter,
             String sortMode,
             int page,
             int size
@@ -155,6 +157,9 @@ public class ProductServiceImpl implements ProductService {
         String keywordPattern = (keyword != null && !keyword.isBlank())
                 ? "%" + keyword.trim().toLowerCase() + "%"
                 : null;
+        String normReviewFilter = (reviewFilter != null && !reviewFilter.isBlank() && !"ALL".equalsIgnoreCase(reviewFilter.trim()))
+                ? reviewFilter.trim().toUpperCase(Locale.ROOT)
+                : "";
         boolean stockFilter = Boolean.TRUE.equals(inStockOnly);
 
         int safePage = Math.max(0, page);
@@ -162,7 +167,16 @@ public class ProductServiceImpl implements ProductService {
         String sm = sortMode != null ? sortMode.trim().toLowerCase() : "newest";
 
         Page<Products> productPage;
-        if ("featured".equals(sm) || "bestselling".equals(sm)) {
+        if (!normReviewFilter.isEmpty() || "most_reviewed".equals(sm)) {
+            productPage = productRepository.filterByReviewCriteria(
+                    normGroup != null ? normGroup : "",
+                    categoryId != null && categoryId > 0 ? categoryId : -1L,
+                    brandId != null && brandId > 0 ? brandId : -1L,
+                    keywordPattern != null ? keywordPattern : "",
+                    normReviewFilter,
+                    PageRequest.of(safePage, safeSize)
+            );
+        } else if ("featured".equals(sm) || "bestselling".equals(sm)) {
             productPage = productRepository.filterSingleStoreFeatured(
                     normGroup, categoryId, brandId, keywordPattern, minPrice, maxPrice,
                     stockFilter, PageRequest.of(safePage, safeSize)
@@ -185,16 +199,28 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public void deleteProduct(Long id) {
+        if (id == null || !productRepository.existsById(id)) {
+            throw new BusinessException("Sản phẩm không tồn tại hoặc đã bị xóa");
+        }
         List<Inventory> invRows = inventoryRepository.findAllByProducts_Id(id);
         int totalStock = invRows.stream().mapToInt(i -> Math.max(0, i.getSoluong())).sum();
         if (totalStock > 0) {
-            throw new BusinessException("Sản phẩm vẫn còn " + totalStock + " tồn kho trong kho, không thể xóa!");
+            throw new BusinessException("Sản phẩm vẫn còn " + totalStock + " tồn kho trong kho, hãy chỉnh tồn kho về 0 trước khi xóa!");
         }
-        if (!invRows.isEmpty()) {
-            inventoryRepository.deleteAll(invRows);
+        ProductRatingSummary ratingSummary = reviewStatsService.getRatingSummariesByProductIds(List.of(id)).get(id);
+        if (ratingSummary != null && ratingSummary.reviewCount() > 0) {
+            throw new BusinessException("Sản phẩm đang có " + ratingSummary.reviewCount() + " đánh giá của khách hàng, vui lòng xóa đánh giá trước khi xóa sản phẩm.");
         }
-        productImageRepository.deleteByProductId(id);
-        productRepository.deleteById(id);
+        try {
+            if (!invRows.isEmpty()) {
+                inventoryRepository.deleteAll(invRows);
+            }
+            productImageRepository.deleteByProductId(id);
+            productRepository.deleteById(id);
+            productRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessException("Sản phẩm đã phát sinh trong đơn hàng hoặc giỏ hàng nên không thể xóa vĩnh viễn.");
+        }
     }
 
     @Override

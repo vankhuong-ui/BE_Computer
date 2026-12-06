@@ -155,4 +155,58 @@ public interface ProductRepository extends JpaRepository<Products, Long> {
             @Param("inStockOnly") boolean inStockOnly,
             Pageable pageable
     );
+
+    @Query(
+            value = """
+                    SELECT p FROM Products p LEFT JOIN FETCH p.brands b LEFT JOIN FETCH p.categories c
+                    WHERE (:categoryId <= 0 OR c.id = :categoryId)
+                      AND (:brandId <= 0 OR b.id = :brandId)
+                      AND (:groupType = '' OR UPPER(COALESCE(c.groupType, 'LAPTOP')) = :groupType)
+                      AND (:keywordPattern = ''
+                           OR LOWER(p.nameProduct) LIKE :keywordPattern
+                           OR LOWER(COALESCE(p.specs, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern)
+                      AND (
+                           :reviewFilter = ''
+                           OR (:reviewFilter = 'HAS_REVIEWS' AND EXISTS (SELECT 1 FROM Review rv WHERE rv.product = p))
+                           OR (:reviewFilter = 'NO_REVIEWS' AND NOT EXISTS (SELECT 1 FROM Review rv WHERE rv.product = p))
+                           OR (:reviewFilter = 'HIGH_RATING' AND COALESCE((SELECT AVG(rv.rating) FROM Review rv WHERE rv.product = p), 0) >= 4.0)
+                           OR (:reviewFilter = 'LOW_RATING' AND EXISTS (SELECT 1 FROM Review rv WHERE rv.product = p)
+                               AND (COALESCE((SELECT AVG(rv.rating) FROM Review rv WHERE rv.product = p), 5.0) < 4.0
+                                    OR EXISTS (SELECT 1 FROM Review rvLow WHERE rvLow.product = p AND rvLow.rating <= 3)))
+                      )
+                    ORDER BY
+                      (SELECT COUNT(rvCnt) FROM Review rvCnt WHERE rvCnt.product = p) DESC,
+                      p.id DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(p) FROM Products p LEFT JOIN p.brands b LEFT JOIN p.categories c
+                    WHERE (:categoryId <= 0 OR c.id = :categoryId)
+                      AND (:brandId <= 0 OR b.id = :brandId)
+                      AND (:groupType = '' OR UPPER(COALESCE(c.groupType, 'LAPTOP')) = :groupType)
+                      AND (:keywordPattern = ''
+                           OR LOWER(p.nameProduct) LIKE :keywordPattern
+                           OR LOWER(COALESCE(p.specs, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(b.nameBrands, '')) LIKE :keywordPattern
+                           OR LOWER(COALESCE(c.nameCategories, '')) LIKE :keywordPattern)
+                      AND (
+                           :reviewFilter = ''
+                           OR (:reviewFilter = 'HAS_REVIEWS' AND EXISTS (SELECT 1 FROM Review rv WHERE rv.product = p))
+                           OR (:reviewFilter = 'NO_REVIEWS' AND NOT EXISTS (SELECT 1 FROM Review rv WHERE rv.product = p))
+                           OR (:reviewFilter = 'HIGH_RATING' AND COALESCE((SELECT AVG(rv.rating) FROM Review rv WHERE rv.product = p), 0) >= 4.0)
+                           OR (:reviewFilter = 'LOW_RATING' AND EXISTS (SELECT 1 FROM Review rv WHERE rv.product = p)
+                               AND (COALESCE((SELECT AVG(rv.rating) FROM Review rv WHERE rv.product = p), 5.0) < 4.0
+                                    OR EXISTS (SELECT 1 FROM Review rvLow WHERE rvLow.product = p AND rvLow.rating <= 3)))
+                      )
+                    """
+    )
+    Page<Products> filterByReviewCriteria(
+            @Param("groupType") String groupType,
+            @Param("categoryId") long categoryId,
+            @Param("brandId") long brandId,
+            @Param("keywordPattern") String keywordPattern,
+            @Param("reviewFilter") String reviewFilter,
+            Pageable pageable
+    );
 }

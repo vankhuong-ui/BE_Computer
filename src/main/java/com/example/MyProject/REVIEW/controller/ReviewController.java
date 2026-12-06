@@ -48,7 +48,35 @@ public class ReviewController extends BaseController {
         return successDataResponse("Check review status", reviewed);
     }
 
-    // 4. Quản trị viên xóa đánh giá vi phạm
+    // 3. Người dùng tự xóa đánh giá của chính họ
+    @DeleteMapping("/{id}")
+    @PreAuthorize("isAuthenticated()")
+    public ApiResponse<String> deleteMyReview(@PathVariable("id") Long id) {
+        reviewService.deleteMyReview(id);
+        return successResponse("Đã xóa đánh giá của bạn!");
+    }
+
+    // 4. Quản trị viên tra cứu, lọc danh sách đánh giá theo sản phẩm / số sao / từ khóa
+    @GetMapping("/admin")
+    @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
+    public ApiResponse<Page<ReviewResponse>> getAdminReviews(
+            @RequestParam(required = false) Long productId,
+            @RequestParam(required = false) Integer rating,
+            @RequestParam(required = false) Integer maxRating,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size
+    ) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by("createdAt").descending());
+        return successDataResponse(
+                "Lấy danh sách quản trị đánh giá thành công!",
+                reviewService.getAdminReviews(productId, rating, maxRating, keyword, pageable)
+        );
+    }
+
+    // 5. Quản trị viên xóa đánh giá vi phạm
     @DeleteMapping("/admin/{id}")
     @PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")
     public ApiResponse<String> deleteReviewByAdmin(@PathVariable("id") Long id) {

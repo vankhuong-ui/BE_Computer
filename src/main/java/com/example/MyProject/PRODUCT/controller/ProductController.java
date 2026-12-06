@@ -49,6 +49,7 @@ public class ProductController extends BaseController {
             @RequestParam(name = "min_price", required = false) BigDecimal minPrice,
             @RequestParam(name = "max_price", required = false) BigDecimal maxPrice,
             @RequestParam(name = "in_stock_only", required = false) Boolean inStockOnly,
+            @RequestParam(name = "review_filter", required = false) String reviewFilter,
             @RequestParam(name = "sort_mode", defaultValue = "newest") String sortMode,
             @RequestParam(name = "page_no", defaultValue = "0") int page,
             @RequestParam(name = "page_size", defaultValue = "10") int size
@@ -57,7 +58,7 @@ public class ProductController extends BaseController {
                 "Get catalog success",
                 productService.filterCatalog(
                         groupType, categoryId, brandId, keyword, minPrice, maxPrice,
-                        inStockOnly, sortMode, page, size
+                        inStockOnly, reviewFilter, sortMode, page, size
                 )
         );
     }

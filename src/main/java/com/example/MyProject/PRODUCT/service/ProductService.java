@@ -17,6 +17,21 @@ public interface ProductService {
     Page<ResponseProduct> listWithBrands(Long id, Pageable pageable);
     Page<ResponseProduct> listWithCategoriesAndBrands(Long categoryId, Long brandId, Pageable pageable);
     Page<ResponseProduct> ListAll(Pageable pageable);
+    default Page<ResponseProduct> filterCatalog(
+            String groupType,
+            Long categoryId,
+            Long brandId,
+            String keyword,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Boolean inStockOnly,
+            String sortMode,
+            int page,
+            int size
+    ) {
+        return filterCatalog(groupType, categoryId, brandId, keyword, minPrice, maxPrice, inStockOnly, null, sortMode, page, size);
+    }
+
     Page<ResponseProduct> filterCatalog(
             String groupType,
             Long categoryId,
@@ -25,6 +40,7 @@ public interface ProductService {
             BigDecimal minPrice,
             BigDecimal maxPrice,
             Boolean inStockOnly,
+            String reviewFilter,
             String sortMode,
             int page,
             int size
