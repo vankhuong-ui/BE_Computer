@@ -486,6 +486,62 @@ class ChatbotHybridTest {
         assertThat(reply).contains("HK COMPUTER");
     }
 
+    @Test
+    void focusedProductGamingFpsQuestionEstimatesRealisticFpsWithoutLosingContext() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "");
+        when(rateLimiterService.checkRequest(anyString(), anyInt(), any(Duration.class)))
+                .thenReturn(RateLimitDecision.ALLOWED);
+
+        Products rtxLaptop = createProduct(8L, "Laptop Asus ROG Strix G16", "Asus", "Laptop Gaming",
+                new BigDecimal("31990000"), "Core i7-13650HX | 16GB DDR5 | RTX 4060 8GB | 165Hz", "Laptop chiến game");
+        when(productService.requireProductById(8L)).thenReturn(rtxLaptop);
+        when(inventoryService.findInventoriesByProductIds(anyList())).thenReturn(List.of(createInventory(rtxLaptop, 3)));
+
+        String valorantReply = chatbotService.chatFromClient(
+                "Máy này chơi Valorant được bao nhiêu FPS?", "sess-fps-8", "1.2.3.4", 8L);
+
+        assertThat(valorantReply)
+                .contains("Laptop Asus ROG Strix G16")
+                .contains("Valorant")
+                .contains("200–300+ FPS")
+                .doesNotContain("3 sản phẩm");
+
+        when(rateLimiterService.getChatFocusedProduct(anyString())).thenReturn(8L);
+        String followUpPubg = chatbotService.chatFromClient(
+                "Còn chiến PUBG mượt không?", "sess-fps-8", "1.2.3.4", null);
+
+        assertThat(followUpPubg)
+                .contains("Laptop Asus ROG Strix G16")
+                .contains("PUBG")
+                .contains("100–140 FPS");
+    }
+
+    @Test
+    void generalGamingFpsQuestionRecommendsDedicatedGpuMachineOverOfficeIgpu() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "");
+
+        Products officeIgpu = createProduct(1L, "Laptop Dell Latitude 7490", "Dell", "Laptop Văn Phòng",
+                new BigDecimal("7490000"), "Core i5-8350U | 8GB | 256GB SSD | Intel UHD 620", "Văn phòng");
+        Products gamingRtx = createProduct(2L, "PC Gaming HK Titan RTX 4060", "HK", "PC Gaming",
+                new BigDecimal("19990000"), "Core i5-13400F | 16GB RAM | RTX 4060 8GB | 512GB NVMe", "Chiến game");
+        Products mouse = createProduct(3L, "Chuột Logitech G102", "Logitech", "Chuột",
+                new BigDecimal("390000"), "8000 DPI", "Chuột gaming");
+
+        when(productService.findAllCatalogProductsWithBrandAndCategory())
+                .thenReturn(List.of(officeIgpu, gamingRtx, mouse));
+        when(inventoryService.findInventoriesByProductIds(anyList()))
+                .thenReturn(List.of(createInventory(officeIgpu, 5), createInventory(gamingRtx, 4), createInventory(mouse, 10)));
+
+        String reply = chatbotService.chat("Shop có máy nào chơi PUBG mượt trên 100 FPS không?");
+
+        assertThat(reply)
+                .contains("PC Gaming HK Titan RTX 4060")
+                .contains("PUBG")
+                .doesNotContain("Chuột Logitech G102");
+        assertThat(reply.indexOf("PC Gaming HK Titan RTX 4060"))
+                .isLessThan(reply.indexOf("Laptop Dell Latitude 7490"));
+    }
+
     private Products createProduct(
             Long id, String name, String brandName, String catName,
             BigDecimal price, String specs, String description) {

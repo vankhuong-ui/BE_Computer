@@ -5,7 +5,7 @@ Chatbot kết hợp tra cứu catalog/trạng thái còn hàng với Groq tùy c
 ## 1. Thành phần và cấu hình
 
 - API: `ChatController` (`POST /api/chat`).
-- Nghiệp vụ: `ChatbotServiceImpl`, `ChatbotCatalogMatcher`, `ChatbotGuardrail`.
+- Nghiệp vụ: `ChatbotServiceImpl`, `ChatbotCatalogMatcher`, `ChatbotPerformanceAdvisor`, `ChatbotGuardrail`.
 - Rate limit và lịch sử phiên: `RedisRateLimiterService`.
 - Giao diện: `FE_Computer/assets/js/chat-widget.js`.
 - Model mặc định và model dự phòng được cấu hình bởi `groq.model` và `groq.fallback-models`; API key nằm trong `GROQ_API_KEY`. Không ghi khóa thật vào tài liệu hoặc mã nguồn.

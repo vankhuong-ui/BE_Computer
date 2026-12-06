@@ -7,7 +7,7 @@ Tài liệu này mô tả chi tiết luồng gửi đánh giá sản phẩm đã
 ## 1. Các thành phần tham gia trong Code
 
 - **Backend (`REVIEW` module):**
-  - `REVIEW/controller/ReviewController.java` — các endpoint `/api/reviews`, `/api/reviews/product/{product_id}`, `/api/reviews/check`, `/api/reviews/admin/{id}`.
+  - `REVIEW/controller/ReviewController.java` — các endpoint `/api/reviews`, `/api/reviews/product/{product_id}`, `/api/reviews/check`, `/api/reviews/{id}` (khách tự xóa đánh giá của mình), `/api/reviews/admin` (lọc quản trị theo sao/sản phẩm/từ khóa), `/api/reviews/admin/{id}`.
   - `REVIEW/service/impl/ReviewServiceImpl.java` — xác thực quyền sở hữu đơn hàng, trạng thái thanh toán, chống đánh giá trùng theo cặp `(orderId, productId)`.
   - `REVIEW/service/ReviewModerationGuard.java` — bộ lọc kiểm duyệt bình luận 2 lớp (Deterministic NLP tiếng Việt/tiếng Anh + tùy chọn AI Groq fail-open).
   - `REVIEW/service/impl/ReviewStatsServiceImpl.java` — tính điểm trung bình (`avgRating`) và tổng lượt đánh giá (`reviewCount`) thực tế cho sản phẩm.
@@ -16,7 +16,8 @@ Tài liệu này mô tả chi tiết luồng gửi đánh giá sản phẩm đã
   - `review.html` — biểu mẫu chấm sao (`1–5`) và nhập nhận xét kèm bộ đếm ký tự (`0 / 1000`).
   - `assets/js/review-moderation.js` — kiểm tra tức thời phía trình duyệt (`checkReviewCommentClient`) đồng bộ quy tắc với `ReviewModerationGuard`.
   - `order.html` — kiểm tra trạng thái đã đánh giá (`GET /api/reviews/check`) trên các đơn hoàn tất để hiện nút *Đánh giá* hoặc huy hiệu *Đã đánh giá*.
-  - `detailproductuser.html` — hiển thị phân trang danh sách đánh giá công khai, điểm sao trung bình thực tế và nút *Xóa vi phạm* khi đăng nhập quyền Admin.
+  - `detailproductuser.html` — hiển thị phân trang danh sách đánh giá công khai kèm tên người gửi (`reviewerName`), điểm sao trung bình thực tế, nút khách tự xóa bình luận của mình và nút xóa vi phạm cho Admin.
+  - `admin-product.html` — phân khu kiểm soát bình luận tập trung cho Admin (lọc sản phẩm có bình luận, lọc theo mức sao `1★–5★`, `≤ 3★` và từ khóa).
 
 ---
 
@@ -65,8 +66,9 @@ sequenceDiagram
    - Kiểm tra `reviewRepository.existsByOrderIdAndProductId(orderId, productId)` trước khi lưu.
 3. **Hiển thị trung thực trên Storefront:**
    - Khi sản phẩm chưa có đánh giá (`reviewCount == 0`), giao diện không hiển thị điểm sao giả lập. Điểm sao trên thẻ và trang chi tiết hoàn toàn lấy từ dữ liệu thực qua `ReviewStatsServiceImpl`.
-4. **Quyền hậu kiểm của Quản trị viên:**
-   - Admin có thể xóa vĩnh viễn đánh giá vi phạm phát sinh qua `DELETE /api/reviews/admin/{id}` (`@PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")`).
+4. **Quyền tự xóa của tác giả & hậu kiểm của Quản trị viên:**
+   - Người dùng đã đăng nhập có thể tự xóa đánh giá của chính mình qua `DELETE /api/reviews/{id}` (backend đối chiếu `accountId` chủ sở hữu đơn hàng của đánh giá).
+   - Admin có thể tra cứu tập trung qua `GET /api/reviews/admin` và xóa vĩnh viễn đánh giá vi phạm qua `DELETE /api/reviews/admin/{id}` (`@PreAuthorize("hasAnyAuthority('ADMIN', 'ROLE_ADMIN')")`).
 
 ---
 
