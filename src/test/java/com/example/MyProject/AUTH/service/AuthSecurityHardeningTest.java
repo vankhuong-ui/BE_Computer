@@ -100,7 +100,7 @@ class AuthSecurityHardeningTest {
 
         assertThatThrownBy(() -> accountService.refreshAccessToken("rt-123"))
                 .isInstanceOf(BadCredentialsException.class)
-                .hasMessageContaining("vô hiệu hóa");
+                .hasMessageContaining("hết hạn");
 
         verify(refreshTokenService).revokeAllAcoountToken(9L);
     }

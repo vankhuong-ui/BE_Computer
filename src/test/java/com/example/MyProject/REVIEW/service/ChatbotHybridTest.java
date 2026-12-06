@@ -542,6 +542,38 @@ class ChatbotHybridTest {
                 .isLessThan(reply.indexOf("Laptop Dell Latitude 7490"));
     }
 
+    @Test
+    void focusedProductMultiRequirementQuestionsAnalyzeRealSpecsBeyondGaming() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "");
+        when(rateLimiterService.checkRequest(anyString(), anyInt(), any(Duration.class)))
+                .thenReturn(RateLimitDecision.ALLOWED);
+
+        Products office16Gb = createProduct(12L, "Laptop Asus Vivobook 15", "Asus", "Laptop Văn Phòng",
+                new BigDecimal("14990000"), "Core i5-13500H | 16GB RAM | 512GB SSD | Intel Iris Xe", "Văn phòng, học tập");
+        when(productService.requireProductById(12L)).thenReturn(office16Gb);
+        when(inventoryService.findInventoriesByProductIds(anyList())).thenReturn(List.of(createInventory(office16Gb, 5)));
+
+        String devReply = chatbotService.chatFromClient(
+                "Máy này học lập trình chạy Docker ổn không?", "sess-spec-12", "1.2.3.4", 12L);
+        assertThat(devReply)
+                .contains("Laptop Asus Vivobook 15")
+                .contains("Đáp ứng mượt")
+                .contains("16GB");
+
+        String render3dReply = chatbotService.chatFromClient(
+                "Máy này render 3D Blender mượt không?", "sess-spec-12", "1.2.3.4", 12L);
+        assertThat(render3dReply)
+                .contains("Laptop Asus Vivobook 15")
+                .contains("Chưa phù hợp")
+                .contains("iGPU");
+
+        String generalReply = chatbotService.chatFromClient(
+                "Máy này đáp ứng tốt nhu cầu nào?", "sess-spec-12", "1.2.3.4", 12L);
+        assertThat(generalReply)
+                .contains("Laptop Asus Vivobook 15")
+                .contains("học tập, văn phòng");
+    }
+
     private Products createProduct(
             Long id, String name, String brandName, String catName,
             BigDecimal price, String specs, String description) {
