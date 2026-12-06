@@ -194,6 +194,10 @@ public class OrdersServiceImpl implements OrdersService {
         order.setOrderItems(orderItems);
         Orders savedOrder = ordersRepository.save(order);
 
+        if (orderNotificationService != null && savedOrder != null && savedOrder.getId() != null) {
+            orderNotificationService.sendOrderCreatedEmailAsync(savedOrder.getId());
+        }
+
         if (webNotificationService != null && savedOrder != null) {
             String vndAmount = NumberFormat.getIntegerInstance(Locale.of("vi", "VN")).format(savedOrder.getTotalAmount().longValue()) + "₫";
             webNotificationService.notifyAccount(
