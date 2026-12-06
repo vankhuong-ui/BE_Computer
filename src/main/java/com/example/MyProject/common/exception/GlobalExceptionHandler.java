@@ -50,8 +50,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ApiResponse<Object>> handleAuthenticationException(AuthenticationException ex) {
+        String msg = ex.getMessage();
+        String safeMessage = ("Email hoặc mật khẩu không chính xác".equals(msg)
+                || "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại".equals(msg))
+                ? msg
+                : "Email hoặc mật khẩu không chính xác";
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error(401, ex.getMessage() != null ? ex.getMessage() : "Thông tin xác thực không hợp lệ"));
+                .body(ApiResponse.error(401, safeMessage));
     }
 
     @ExceptionHandler(SecurityException.class)

@@ -194,16 +194,32 @@ public class AccountServiceImpl implements AccountService {
             throw new BusinessException("Quá nhiều lần thử đăng nhập liên tiếp. Vui lòng đợi 5 phút rồi thử lại.");
         }
 
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        normEmail,
-                        loginRequest != null ? loginRequest.password() : ""
-                )
-        );
-        Account account = (Account) authentication.getPrincipal();
-        if (!account.isEnabled()) {
-            throw new BadCredentialsException("Tài khoản chưa kích hoạt hoặc đã bị khóa");
+        Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            normEmail,
+                            loginRequest != null ? loginRequest.password() : ""
+                    )
+            );
+        } catch (org.springframework.security.core.AuthenticationException ex) {
+            throw new BadCredentialsException("Email hoặc mật khẩu không chính xác");
         }
+
+        Account account = (Account) authentication.getPrincipal();
+        if (account == null || !account.isEnabled()) {
+            throw new BadCredentialsException("Email hoặc mật khẩu không chính xác");
+        }
+
+        String portal = loginRequest != null && loginRequest.portal() != null
+                ? loginRequest.portal().trim().toUpperCase(java.util.Locale.ROOT)
+                : "";
+        boolean accountIsAdmin = isAdminRole(account.getRole());
+        if (("CUSTOMER".equals(portal) && accountIsAdmin) || ("ADMIN".equals(portal) && !accountIsAdmin)) {
+            log.warn("Rejected cross-portal login attempt: accountId={}, portal={}", account.getId(), portal);
+            throw new BadCredentialsException("Email hoặc mật khẩu không chính xác");
+        }
+
         RefreshToken refreshToken = refreshTokenService.createRefreshToken(account.getId());
         log.debug("Account login success: accountId={}", account.getId());
         return new AuthSessionResult(accountMapper.toResponse(account), refreshToken.getToken());
@@ -212,12 +228,12 @@ public class AccountServiceImpl implements AccountService {
     @Override
     public Map<String, String> refreshAccessToken(String refreshTokenStr) {
         if (refreshTokenStr == null || refreshTokenStr.isBlank()) {
-            throw new BadCredentialsException("Refresh token not found");
+            throw new BadCredentialsException("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại");
         }
         RefreshToken refreshToken = refreshTokenService.finByToken(refreshTokenStr)
-                .orElseThrow(() -> new BadCredentialsException("Refresh token không tồn tại"));
+                .orElseThrow(() -> new BadCredentialsException("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại"));
         if (refreshToken.isRevoked()) {
-            throw new BadCredentialsException("Refresh token đã bị thu hồi");
+            throw new BadCredentialsException("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại");
         }
         RefreshToken verifiedToken = refreshTokenService.verifyExpiration(refreshToken);
         Account account = verifiedToken.getAccount();
@@ -225,7 +241,7 @@ public class AccountServiceImpl implements AccountService {
             if (account != null) {
                 refreshTokenService.revokeAllAcoountToken(account.getId());
             }
-            throw new BadCredentialsException("Tài khoản đã bị vô hiệu hóa");
+            throw new BadCredentialsException("Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại");
         }
         String newAccessToken = jwtService.generateToken(account);
         return Map.of("accessToken", newAccessToken);

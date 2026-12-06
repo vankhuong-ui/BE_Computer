@@ -103,7 +103,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
                 String baseUrl = frontendUrl.endsWith("/")
                         ? frontendUrl.substring(0, frontendUrl.length() - 1)
                         : frontendUrl;
-                response.sendRedirect(baseUrl + "/trangchu.html?error=account_disabled");
+                response.sendRedirect(baseUrl + "/?error=account_disabled");
                 return;
             }
 
@@ -170,7 +170,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         boolean isAdmin = Arrays.stream(normalizedRole.split(","))
                 .map(String::trim)
                 .anyMatch(r -> r.equalsIgnoreCase("ADMIN") || r.equalsIgnoreCase("ROLE_ADMIN"));
-        String targetPage = isAdmin ? "/trangchu-admin.html" : "/trangchu.html";
+        String targetPage = isAdmin ? "/trangchu-admin.html" : "/";
         String redirectUrl =
                 baseUrl + targetPage
                         + "#accessToken=" + accessToken
