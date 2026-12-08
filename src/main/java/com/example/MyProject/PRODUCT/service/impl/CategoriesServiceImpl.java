@@ -62,7 +62,7 @@ public class CategoriesServiceImpl implements CategoriesService {
         for (Categories cate : listCategories) {
             categoriesResponseList.add(categoriesMapper.mapTorespon(cate));
         }
-        return categoriesResponseList;
+        return List.copyOf(categoriesResponseList);
     }
 
     @Override

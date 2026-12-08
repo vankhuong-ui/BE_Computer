@@ -12,7 +12,6 @@ import java.util.Map;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/chat")
-@CrossOrigin(origins = "*")
 public class ChatController extends BaseController {
 
     private final ChatbotService chatbotService;

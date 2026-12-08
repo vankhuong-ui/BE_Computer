@@ -4,6 +4,7 @@ import com.example.MyProject.AUTH.entity.Account;
 import com.example.MyProject.ORDER.entity.Orders;
 import com.example.MyProject.ORDER.service.OrdersService;
 import com.example.MyProject.PRODUCT.entity.Products;
+import com.example.MyProject.PRODUCT.service.CatalogReadCache;
 import com.example.MyProject.PRODUCT.service.ProductService;
 import com.example.MyProject.REVIEW.dto.review.CreateReviewRequest;
 import com.example.MyProject.REVIEW.dto.review.ReviewResponse;
@@ -15,6 +16,7 @@ import com.example.MyProject.REVIEW.service.ReviewService;
 import com.example.MyProject.common.SecurityUtils;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,8 @@ public class ReviewServiceImpl implements ReviewService {
     private final ProductService productService;
     private final ReviewMapper reviewMapper;
     private final ReviewModerationGuard reviewModerationGuard;
+    @Autowired(required = false)
+    private CatalogReadCache catalogReadCache;
 
     @Transactional
     @Override
@@ -61,6 +65,7 @@ public class ReviewServiceImpl implements ReviewService {
         review.setProduct(product);
 
         reviewRepository.save(review);
+        evictCatalogCache();
     }
 
     @Transactional(readOnly = true)
@@ -110,6 +115,7 @@ public class ReviewServiceImpl implements ReviewService {
             throw new BusinessException("Bạn chỉ có thể xóa đánh giá của chính mình");
         }
         reviewRepository.delete(review);
+        evictCatalogCache();
     }
 
     @Override
@@ -119,5 +125,12 @@ public class ReviewServiceImpl implements ReviewService {
             throw new BusinessException("Đánh giá không tồn tại hoặc đã bị xóa");
         }
         reviewRepository.deleteById(reviewId);
+        evictCatalogCache();
+    }
+
+    private void evictCatalogCache() {
+        if (catalogReadCache != null) {
+            catalogReadCache.evictAll();
+        }
     }
 }
