@@ -37,6 +37,7 @@ Các quy tắc kiến trúc & bảo mật cốt lõi:
 3. **WebSocket chỉ phát tín hiệu (Signal-Only):** Các kênh STOMP `/topic/payment/{orderId}` và `/topic/notifications/user-{accountId}` chỉ phát tín hiệu thông báo trạng thái tối giản, không chứa dữ liệu nhạy cảm; Frontend nhận tín hiệu sẽ gọi REST API có đính kèm JWT để tải chi tiết.
 4. **Cố định 1 chi nhánh không phá vỡ schema:** Mặc định `app.branch.multi-enabled=false` ghim mọi nghiệp vụ kho, đơn hàng và lịch sửa chữa về showroom chính `HN-THAIHA`, chặn xóa vật lý và chặn tắt chi nhánh chính; có thể bật mở rộng đa chi nhánh về sau chỉ bằng cấu hình.
 5. **Ẩn số lượng tồn kho với khách hàng:** Các API public (`/api/products/**`, `/api/inventory/{id}/user`, `/api/chat`) chỉ trả trạng thái boolean `inStock` (`Còn hàng` / `Tạm hết hàng`) và ẩn `totalStock`/`soluong` khỏi khách; chỉ tài khoản `ADMIN` và nghiệp vụ kiểm kho nội bộ khi đặt đơn mới dùng số lượng thực tế.
+6. **Tách cổng đăng nhập an toàn & Cache SWR nhẹ:** `LoginRequest` hỗ trợ trường `portal` (`CUSTOMER` / `ADMIN`) để chặn đăng nhập chéo cổng ngay trước khi cấp JWT/RefreshToken với thông báo 401 chung tránh lộ vai trò/URL quản trị. `CatalogReadCache` (Fresh 3 phút / Stale 30 phút, giới hạn 64 mục < 2MB RAM) phục vụ đọc catalog công khai tức thì tránh độ trễ đánh thức Neon và tự động `evictAll()` khi có bất kỳ thay đổi sản phẩm, danh mục, thương hiệu, tồn kho, đơn hàng hoặc đánh giá.
 
 ## 3. Nhóm API chính
 

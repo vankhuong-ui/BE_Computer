@@ -19,7 +19,7 @@ Tài liệu này mô tả chi tiết hai luồng thanh toán điện tử tích 
 sequenceDiagram
     actor U as Khách hàng (App Ngân hàng)
     participant FE as Frontend (order.html / checkout.html)
-    participant BE as PaymentController / IPaymentService
+    participant BE as PaymentController / PaymentServiceImpl
     participant WS as WebSocket (/topic/payment/{orderId})
     participant SP as SePay Server
     participant DB as PostgreSQL (orders, payments)
@@ -52,10 +52,10 @@ sequenceDiagram
 ### Các chốt an toàn quan trọng trong `processSePayWebhook`:
 1. **Xác thực nguồn gọi (Fail-Closed + Constant-Time):** Bắt buộc cấu hình `SEPAY_WEBHOOK_API_KEY` trên máy chủ và đối chiếu header `Authorization: Apikey <key>` bằng `MessageDigest.isEqual(...)` để chống timing attack và chặn tuyệt đối webhook giả mạo.
 2. **Bảo mật kênh WebSocket (Signal-Only):** Topic công khai `/topic/payment/{orderId}` chỉ phát tín hiệu tối giản (`event`, `orderId`, `status`), không phát chi tiết giao dịch ngân hàng nhạy cảm; trình duyệt nhận tín hiệu sẽ xác thực lại qua API bảo vệ bằng JWT (`GET /api/payment/order/{orderId}/latest` / `/api/orders/{orderId}`).
-2. **Idempotency (Chống cộng/duyệt trùng):** Mỗi giao dịch SePay được gắn mã duy nhất `SEPAY_{id}` và kiểm tra qua `paymentRepository.existsByTransactionId(txId)` trước khi xử lý.
-3. **Không gây vòng lặp Retry cho giao dịch ngoài luồng:** Giao dịch tiền ra (`out`) hoặc chuyển khoản cá nhân không chứa tiền tố `DH{mã_đơn}` được ghi nhận log nhẹ và trả `HTTP 200 OK` thay vì ném lỗi `400`, giúp SePay không gửi lại nhiều lần.
-4. **Bảo vệ đơn đã hủy (`CANCELLED`):** Nếu khách chuyển khoản muộn vào một đơn đã bị hủy (đã hoàn kho), hệ thống không tự động bật lại `COMPLETED` mà ghi nhận bản ghi `Payment` với mã `ORDER_CANCELLED` để Admin đối soát hoàn tiền.
-5. **Gửi Email biên nhận & Mã Serial bảo hành bất đồng bộ (`OrderNotificationService` + `BrevoEmailClient`):** Ngay khi đơn hàng chuyển sang `COMPLETED` (qua SePay Webhook, VNPay hoặc Admin duyệt), hệ thống kích hoạt `@Async sendOrderPaidEmailAsync(...)` ủy quyền qua `common.BrevoEmailClient` tới Brevo SMTP API để gửi biên nhận thanh toán kèm danh sách mã Serial bảo hành điện tử (`BH-{orderId}-{productId}-{unitNumber}`) mà không làm chậm luồng phản hồi HTTP/Webhook.
+3. **Idempotency (Chống cộng/duyệt trùng):** Mỗi giao dịch SePay được gắn mã duy nhất `SEPAY_{id}` và kiểm tra qua `paymentRepository.existsByTransactionId(txId)` trước khi xử lý.
+4. **Không gây vòng lặp Retry cho giao dịch ngoài luồng:** Giao dịch tiền ra (`out`) hoặc chuyển khoản cá nhân không chứa tiền tố `DH{mã_đơn}` được ghi nhận log nhẹ và trả `HTTP 200 OK` thay vì ném lỗi `400`, giúp SePay không gửi lại nhiều lần.
+5. **Bảo vệ đơn đã hủy (`CANCELLED`):** Nếu khách chuyển khoản muộn vào một đơn đã bị hủy (đã hoàn kho), hệ thống không tự động bật lại `COMPLETED` mà ghi nhận bản ghi `Payment` với mã `ORDER_CANCELLED` để Admin đối soát hoàn tiền.
+6. **Gửi Email xác nhận đặt hàng & kích hoạt bảo hành bất đồng bộ (`OrderNotificationService` + `BrevoEmailClient`):** Ngay khi tạo đơn mới (`OrdersServiceImpl`), hệ thống gọi `@Async sendOrderCreatedEmailAsync(...)`; khi đơn chuyển `COMPLETED` (qua SePay Webhook, VNPay hoặc Admin xác nhận), gọi `@Async sendOrderPaidEmailAsync(...)` gửi kèm đầy đủ dải mã Serial bảo hành (`BH-{orderId}-{productId}-1` đến `BH-{orderId}-{productId}-{qty}`) và đường dẫn `/bao-hanh`, `/don-hang`.
 
 ---
 
@@ -65,7 +65,7 @@ sequenceDiagram
 sequenceDiagram
     actor U as Khách hàng
     participant FE as Frontend
-    participant BE as PaymentController / IPaymentService
+    participant BE as PaymentController / PaymentServiceImpl
     participant VNP as Cổng VNPay Sandbox
     participant DB as PostgreSQL
 

@@ -19,7 +19,7 @@ Tài liệu này mô tả chi tiết luồng đăng ký, xác thực OTP qua ema
 sequenceDiagram
     actor U as Khách hàng
     participant FE as Frontend (dang-ky / xac-thuc-otp)
-    participant BE as AccountController / IAccountService
+    participant BE as AccountController / AccountServiceImpl
     participant RD as Redis (otp:{gmail})
     participant BR as Brevo SMTP API v3
     participant DB as PostgreSQL (account, refresh_tokens)
@@ -59,8 +59,9 @@ sequenceDiagram
     participant BE as AccountController
     participant DB as PostgreSQL
 
-    FE->>BE: POST /api/account/login { gmail, password }
-    BE->>DB: Xác thực BCrypt & enabled == true -> Xóa RefreshToken cũ, tạo UUID mới
+    FE->>BE: POST /api/account/login { gmail, password, portal: "CUSTOMER" | "ADMIN" }
+    BE->>DB: Xác thực BCrypt, enabled == true & khớp quyền với portal -> Xóa RefreshToken cũ, tạo UUID mới
+    Note over BE: Nếu sai mật khẩu, bị khóa hoặc đăng nhập chéo cổng:<br/>Trả chung HTTP 401 "Email hoặc mật khẩu không chính xác" (không cấp Token)
     BE-->>FE: Set-Cookie: refreshToken (7 ngày) + thông tin tài khoản
     FE->>BE: POST /api/account/refresh-token (credentials: include)
     BE->>DB: Kiểm tra refreshToken chưa hết hạn & chưa bị thu hồi
@@ -83,7 +84,7 @@ sequenceDiagram
 2. Sau khi người dùng xác thực với Google, `CustomOAuth2UserService` kiểm tra `gmail` trong bảng `account`:
    - Nếu chưa tồn tại: tự động khởi tạo tài khoản mới với `enabled = true`, `role = USER`, gắn `googleid`.
    - Nếu đã tồn tại: cập nhật `googleid` (nếu chưa có).
-3. `OAuth2SuccessHandler` kiểm tra `account.isEnabled()` (nếu bị khóa sẽ chuyển hướng báo lỗi), tạo `RefreshToken` (gắn vào cookie `HttpOnly`) và sinh `accessToken` JWT, sau đó **hủy ngay `HttpSession` tạm** để các lời gọi REST API kế tiếp hoàn toàn stateless theo Bearer Token, rồi redirect về `${app.frontend-url}/trangchu.html#accessToken=<JWT>&...`.
+3. `OAuth2SuccessHandler` kiểm tra `account.isEnabled()` (nếu bị khóa sẽ chuyển hướng về `/?error=account_disabled`), tạo `RefreshToken` (gắn vào cookie `HttpOnly`) và sinh `accessToken` JWT, sau đó **hủy ngay `HttpSession` tạm** để các lời gọi REST API kế tiếp hoàn toàn stateless theo Bearer Token, rồi redirect về `${app.frontend-url}/#accessToken=<JWT>&...` (hoặc `/trangchu-admin.html#...` nếu là Admin).
 4. Đối với tài khoản tạo qua Google chưa có mật khẩu nội bộ (`password` rỗng), người dùng có thể đặt mật khẩu lần đầu qua `POST /api/account/set-gg-password` (kiểm tra bằng `GET /api/account/check-password`, cả hai đều yêu cầu Bearer Access Token hợp lệ).
 5. Khi xác thực request bảo vệ, `JwtService.validateToken` kiểm tra đồng thời hạn sử dụng, `gmail` (`sub`) và đối chiếu chéo `claim("id")` khớp với `account.getId()` trong DB; các Service lấy định danh thông qua `SecurityUtils.requireCurrentAccount()`.
 
