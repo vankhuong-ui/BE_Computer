@@ -1,27 +1,38 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: hk_postgres
-    environment:
-      POSTGRES_DB: computer_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Password@123
-    ports:
-      - "5433:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+    container_name: hk_computer_postgres
     restart: unless-stopped
+    environment:
+      POSTGRES_DB: hk_computer
+      POSTGRES_USER: hk_user
+      POSTGRES_PASSWORD: hk_local_password
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "5432:5432"
+    volumes:
+      - hk_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hk_user -d hk_computer"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   redis:
     image: redis:7-alpine
-    container_name: hk_redis
+    container_name: hk_computer_redis
+    restart: unless-stopped
     ports:
       - "6379:6379"
-    command: redis-server --appendonly yes
+    command: ["redis-server", "--appendonly", "yes"]
     volumes:
-      - redis_data:/data
-    restart: unless-stopped
+      - hk_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
-  postgres_data:
-  redis_data:
+  hk_pgdata:
+  hk_redisdata:
