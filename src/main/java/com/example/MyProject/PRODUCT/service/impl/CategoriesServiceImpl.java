@@ -5,9 +5,11 @@ import com.example.MyProject.PRODUCT.dto.categories.CategoriesResponse;
 import com.example.MyProject.PRODUCT.entity.Categories;
 import com.example.MyProject.PRODUCT.mapper.CategoriesMapper;
 import com.example.MyProject.PRODUCT.repository.CategoriesRepository;
+import com.example.MyProject.PRODUCT.service.CatalogReadCache;
 import com.example.MyProject.PRODUCT.service.CategoriesService;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -19,6 +21,8 @@ public class CategoriesServiceImpl implements CategoriesService {
 
     private final CategoriesRepository categoriesRepository;
     private final CategoriesMapper categoriesMapper;
+    @Autowired(required = false)
+    private CatalogReadCache catalogReadCache;
 
     @Override
     public void createCategories(CategoriesRequest categoriesRequest) {
@@ -27,6 +31,7 @@ public class CategoriesServiceImpl implements CategoriesService {
             entity.setGroupType("LAPTOP");
         }
         categoriesRepository.save(entity);
+        evictCache();
     }
 
     @Override
@@ -40,10 +45,18 @@ public class CategoriesServiceImpl implements CategoriesService {
             categories.setGroupType("LAPTOP");
         }
         categoriesRepository.save(categories);
+        evictCache();
     }
 
     @Override
     public List<CategoriesResponse> showCategories() {
+        if (catalogReadCache != null) {
+            return catalogReadCache.getOrLoad("categories:all", this::loadCategoriesFromDb);
+        }
+        return loadCategoriesFromDb();
+    }
+
+    private List<CategoriesResponse> loadCategoriesFromDb() {
         List<Categories> listCategories = categoriesRepository.findAll();
         List<CategoriesResponse> categoriesResponseList = new ArrayList<>();
         for (Categories cate : listCategories) {
@@ -55,5 +68,12 @@ public class CategoriesServiceImpl implements CategoriesService {
     @Override
     public void deleteCategories(Long id) {
         categoriesRepository.deleteById(id);
+        evictCache();
+    }
+
+    private void evictCache() {
+        if (catalogReadCache != null) {
+            catalogReadCache.evictAll();
+        }
     }
 }

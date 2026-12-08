@@ -10,6 +10,7 @@ import com.example.MyProject.PRODUCT.mapper.InventoryMapper;
 import com.example.MyProject.PRODUCT.repository.InventoryRepository;
 import com.example.MyProject.PRODUCT.repository.ProductRepository;
 import com.example.MyProject.PRODUCT.service.BranchService;
+import com.example.MyProject.PRODUCT.service.CatalogReadCache;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.common.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +31,8 @@ public class InventoryServiceImpl implements InventoryService {
     private final InventoryRepository inventoryRepository;
     private final InventoryMapper inventoryMapper;
     private final BranchService branchService;
+    @Autowired(required = false)
+    private CatalogReadCache catalogReadCache;
 
     @Autowired
     public InventoryServiceImpl(
@@ -73,6 +76,7 @@ public class InventoryServiceImpl implements InventoryService {
             Inventory inv = existing.get();
             inv.setSoluong(Math.max(0, inv.getSoluong()) + req.soluong());
             inventoryRepository.save(inv);
+            evictCache();
             return;
         }
 
@@ -82,6 +86,7 @@ public class InventoryServiceImpl implements InventoryService {
         inv.setSoluong(req.soluong());
         inv.setSelled(0);
         inventoryRepository.save(inv);
+        evictCache();
     }
 
     @Override
@@ -103,6 +108,7 @@ public class InventoryServiceImpl implements InventoryService {
         });
         inv.setSoluong(safeQty);
         inventoryRepository.save(inv);
+        evictCache();
     }
 
     @Override
@@ -115,6 +121,7 @@ public class InventoryServiceImpl implements InventoryService {
                 .orElseThrow(() -> new BusinessException("Bản ghi tồn kho không tồn tại"));
         inventory.setSoluong(Math.max(0, inventory.getSoluong()) + luongnhap);
         inventoryRepository.save(inventory);
+        evictCache();
     }
 
     @Override
@@ -127,6 +134,7 @@ public class InventoryServiceImpl implements InventoryService {
                 .orElseThrow(() -> new BusinessException("Bản ghi tồn kho không tồn tại"));
         inventory.setSoluong(exactSoluong);
         inventoryRepository.save(inventory);
+        evictCache();
     }
 
     @Override
@@ -192,6 +200,7 @@ public class InventoryServiceImpl implements InventoryService {
                     "Sản phẩm \"" + product.getNameProduct() + "\" hiện chỉ còn " + avail + " máy trong kho, không đủ số lượng (" + quantity + ")."
             );
         }
+        evictCache();
     }
 
     @Override
@@ -208,6 +217,7 @@ public class InventoryServiceImpl implements InventoryService {
         if (updatedRows == 0) {
             productRepository.findById(productId).ifPresent(p -> upsertExactStockByProduct(p, quantity));
         }
+        evictCache();
     }
 
     @Override
@@ -227,5 +237,11 @@ public class InventoryServiceImpl implements InventoryService {
 
     private Branch resolvePrimaryBranch() {
         return branchService != null ? branchService.getPrimaryBranch() : null;
+    }
+
+    private void evictCache() {
+        if (catalogReadCache != null) {
+            catalogReadCache.evictAll();
+        }
     }
 }

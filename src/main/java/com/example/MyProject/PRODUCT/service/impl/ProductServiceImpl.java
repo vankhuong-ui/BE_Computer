@@ -15,6 +15,7 @@ import com.example.MyProject.PRODUCT.repository.CategoriesRepository;
 import com.example.MyProject.PRODUCT.repository.InventoryRepository;
 import com.example.MyProject.PRODUCT.repository.ProductImageRepository;
 import com.example.MyProject.PRODUCT.repository.ProductRepository;
+import com.example.MyProject.PRODUCT.service.CatalogReadCache;
 import com.example.MyProject.PRODUCT.service.InventoryService;
 import com.example.MyProject.PRODUCT.service.ProductService;
 import com.example.MyProject.REVIEW.dto.review.ProductRatingSummary;
@@ -22,6 +23,7 @@ import com.example.MyProject.REVIEW.service.ReviewStatsService;
 import com.example.MyProject.common.SecurityUtils;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -47,6 +49,8 @@ public class ProductServiceImpl implements ProductService {
     private final ProductImageRepository productImageRepository;
     private final InventoryService inventoryService;
     private final ReviewStatsService reviewStatsService;
+    @Autowired(required = false)
+    private CatalogReadCache catalogReadCache;
 
     @Override
     @Transactional
@@ -76,6 +80,7 @@ public class ProductServiceImpl implements ProductService {
                 ? requestProduct.initialStock()
                 : 0;
         inventoryService.upsertExactStockByProduct(saved, initQty);
+        evictCatalogCache();
     }
 
     @Override
@@ -109,6 +114,7 @@ public class ProductServiceImpl implements ProductService {
         if (requestProduct.initialStock() != null && requestProduct.initialStock() >= 0) {
             inventoryService.upsertExactStockByProduct(saved, requestProduct.initialStock());
         }
+        evictCatalogCache();
     }
 
     @Override
@@ -166,6 +172,43 @@ public class ProductServiceImpl implements ProductService {
         int safeSize = Math.max(1, Math.min(size, 100));
         String sm = sortMode != null ? sortMode.trim().toLowerCase() : "newest";
 
+        boolean cacheablePublicRead = catalogReadCache != null
+                && !SecurityUtils.isCurrentAdmin()
+                && keywordPattern == null
+                && normReviewFilter.isEmpty();
+
+        if (cacheablePublicRead) {
+            String cacheKey = "catalog:"
+                    + Objects.toString(normGroup, "ALL") + ":"
+                    + Objects.toString(categoryId, "0") + ":"
+                    + Objects.toString(brandId, "0") + ":"
+                    + Objects.toString(minPrice, "") + ":"
+                    + Objects.toString(maxPrice, "") + ":"
+                    + stockFilter + ":" + sm + ":" + safePage + ":" + safeSize;
+            String finalNormGroup = normGroup;
+            return catalogReadCache.getOrLoad(cacheKey, () -> queryCatalogPage(
+                    finalNormGroup, categoryId, brandId, null, minPrice, maxPrice,
+                    stockFilter, "", sm, safePage, safeSize));
+        }
+
+        return queryCatalogPage(
+                normGroup, categoryId, brandId, keywordPattern, minPrice, maxPrice,
+                stockFilter, normReviewFilter, sm, safePage, safeSize);
+    }
+
+    private Page<ResponseProduct> queryCatalogPage(
+            String normGroup,
+            Long categoryId,
+            Long brandId,
+            String keywordPattern,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            boolean stockFilter,
+            String normReviewFilter,
+            String sm,
+            int safePage,
+            int safeSize
+    ) {
         Page<Products> productPage;
         if (!normReviewFilter.isEmpty() || "most_reviewed".equals(sm)) {
             productPage = productRepository.filterByReviewCriteria(
@@ -196,6 +239,12 @@ public class ProductServiceImpl implements ProductService {
         return enrichProductPage(productPage);
     }
 
+    private void evictCatalogCache() {
+        if (catalogReadCache != null) {
+            catalogReadCache.evictAll();
+        }
+    }
+
     @Override
     @Transactional
     public void deleteProduct(Long id) {
@@ -218,6 +267,7 @@ public class ProductServiceImpl implements ProductService {
             productImageRepository.deleteByProductId(id);
             productRepository.deleteById(id);
             productRepository.flush();
+            evictCatalogCache();
         } catch (DataIntegrityViolationException ex) {
             throw new BusinessException("Sản phẩm đã phát sinh trong đơn hàng hoặc giỏ hàng nên không thể xóa vĩnh viễn.");
         }
