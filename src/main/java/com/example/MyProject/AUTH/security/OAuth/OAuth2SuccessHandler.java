@@ -99,10 +99,25 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
             account = accountRepository.save(account);
 
         } else {
+            String baseUrl = frontendUrl.endsWith("/")
+                    ? frontendUrl.substring(0, frontendUrl.length() - 1)
+                    : frontendUrl;
+
+            if (isAdminRole(account.getRole())) {
+                log.warn("Rejected Google OAuth2 login for ADMIN account: accountId={}", account.getId());
+                if (request.getSession(false) != null) {
+                    request.getSession(false).invalidate();
+                }
+                SecurityContextHolder.clearContext();
+                response.sendRedirect(baseUrl + "/?error=oauth_portal_denied");
+                return;
+            }
+
             if (!account.isEnabled()) {
-                String baseUrl = frontendUrl.endsWith("/")
-                        ? frontendUrl.substring(0, frontendUrl.length() - 1)
-                        : frontendUrl;
+                if (request.getSession(false) != null) {
+                    request.getSession(false).invalidate();
+                }
+                SecurityContextHolder.clearContext();
                 response.sendRedirect(baseUrl + "/?error=account_disabled");
                 return;
             }
@@ -167,12 +182,8 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         );
         String encodedEmail = URLEncoder.encode(account.getGmail(), StandardCharsets.UTF_8);
         String normalizedRole = account.getRole() != null ? account.getRole() : "USER";
-        boolean isAdmin = Arrays.stream(normalizedRole.split(","))
-                .map(String::trim)
-                .anyMatch(r -> r.equalsIgnoreCase("ADMIN") || r.equalsIgnoreCase("ROLE_ADMIN"));
-        String targetPage = isAdmin ? "/trangchu-admin.html" : "/";
         String redirectUrl =
-                baseUrl + targetPage
+                baseUrl + "/"
                         + "#accessToken=" + accessToken
                         + "&id=" + account.getId()
                         + "&gmail=" + encodedEmail
@@ -185,5 +196,14 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         SecurityContextHolder.clearContext();
 
         response.sendRedirect(redirectUrl);
+    }
+
+    private boolean isAdminRole(String role) {
+        if (role == null || role.isBlank()) {
+            return false;
+        }
+        return Arrays.stream(role.split(","))
+                .map(String::trim)
+                .anyMatch(r -> r.equalsIgnoreCase("ADMIN") || r.equalsIgnoreCase("ROLE_ADMIN"));
     }
 }
