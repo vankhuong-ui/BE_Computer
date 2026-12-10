@@ -18,7 +18,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
@@ -56,11 +55,11 @@ public class ChatbotServiceImpl implements ChatbotService {
     @Value("${groq.api.url:https://api.groq.com/openai/v1/chat/completions}")
     private String groqApiUrl = "https://api.groq.com/openai/v1/chat/completions";
 
-    @Value("${groq.model:qwen/qwen3.8-27b}")
-    private String groqModel = "qwen/qwen3.8-27b";
+    @Value("${groq.model:llama-3.3-70b-versatile}")
+    private String groqModel = "llama-3.3-70b-versatile";
 
-    @Value("${groq.fallback-models:openai/gpt-oss-120b,openai/gpt-oss-20b}")
-    private String groqFallbackModels = "openai/gpt-oss-120b,openai/gpt-oss-20b";
+    @Value("${groq.fallback-models:llama-3.1-8b-instant}")
+    private String groqFallbackModels = "llama-3.1-8b-instant";
 
     @Autowired
     public ChatbotServiceImpl(
@@ -81,25 +80,21 @@ public class ChatbotServiceImpl implements ChatbotService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public String chat(String message) {
         return chat(message, null, null);
     }
 
     @Override
-    @Transactional(readOnly = true)
     public String chat(String message, String sessionKey) {
         return chat(message, sessionKey, null);
     }
 
     @Override
-    @Transactional(readOnly = true)
     public String chatFromClient(String message, String sessionId, String clientIp) {
         return chatFromClient(message, sessionId, clientIp, null);
     }
 
     @Override
-    @Transactional(readOnly = true)
     public String chatFromClient(String message, String sessionId, String clientIp, Long productId) {
         if (message == null || message.isBlank()) {
             return null;
@@ -164,7 +159,6 @@ public class ChatbotServiceImpl implements ChatbotService {
         }
     }
 
-    @Transactional(readOnly = true)
     public String chat(String message, String sessionKey, Long productId) {
         Optional<String> inputBlocked = chatbotGuardrail.checkInput(message);
         if (inputBlocked.isPresent()) {
@@ -351,7 +345,7 @@ public class ChatbotServiceImpl implements ChatbotService {
             }
         }
         if (models.isEmpty()) {
-            models.add("qwen/qwen3.8-27b");
+            models.add("llama-3.3-70b-versatile");
         }
         return List.copyOf(models);
     }

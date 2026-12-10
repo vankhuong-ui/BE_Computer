@@ -99,7 +99,7 @@ public class ReviewModerationGuard {
             @Value("${review.moderation.ai-enabled:false}") boolean aiEnabled,
             @Value("${groq.api.key:}") String groqApiKey,
             @Value("${groq.api.url:https://api.groq.com/openai/v1/chat/completions}") String groqApiUrl,
-            @Value("${groq.model:qwen/qwen3.8-27b}") String groqModel,
+            @Value("${groq.model:llama-3.3-70b-versatile}") String groqModel,
             @Autowired(required = false) RestClient restClient
     ) {
         this.aiEnabled = aiEnabled;

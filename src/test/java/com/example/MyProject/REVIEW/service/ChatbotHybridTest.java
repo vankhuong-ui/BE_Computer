@@ -303,7 +303,7 @@ class ChatbotHybridTest {
         mockServer.expect(requestTo(GROQ_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer gsk_test_123"))
-                .andExpect(content().string(containsString("\"model\":\"qwen/qwen3.8-27b\"")))
+                .andExpect(content().string(containsString("\"model\":\"llama-3.3-70b-versatile\"")))
                 .andExpect(content().string(containsString("\"role\":\"system\"")))
                 .andExpect(content().string(containsString("\"role\":\"user\"")))
                 .andExpect(content().string(containsString("Laptop Asus Vivobook 15")))
@@ -359,12 +359,12 @@ class ChatbotHybridTest {
 
         mockServer.expect(requestTo(GROQ_URL))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(containsString("\"model\":\"qwen/qwen3.8-27b\"")))
+                .andExpect(content().string(containsString("\"model\":\"llama-3.3-70b-versatile\"")))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));
 
         mockServer.expect(requestTo(GROQ_URL))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(containsString("\"model\":\"openai/gpt-oss-120b\"")))
+                .andExpect(content().string(containsString("\"model\":\"llama-3.1-8b-instant\"")))
                 .andRespond(withSuccess(
                         "{\"choices\":[{\"message\":{\"content\":\"HK COMPUTER hiện có Laptop Asus Vivobook 15 giá 15.990.000₫ (Còn hàng) ạ!\"}}]}",
                         MediaType.APPLICATION_JSON));
@@ -407,7 +407,6 @@ class ChatbotHybridTest {
         when(productService.findAllCatalogProductsWithBrandAndCategory()).thenReturn(List.of(laptop));
         when(inventoryService.findInventoriesByProductIds(anyList())).thenReturn(List.of(createInventory(laptop, 4)));
 
-        mockServer.expect(requestTo(GROQ_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
         mockServer.expect(requestTo(GROQ_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
         mockServer.expect(requestTo(GROQ_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
 
