@@ -132,13 +132,13 @@ public final class ChatbotPerformanceAdvisor {
     public static String buildHardwareProfile(Products product) {
         if (product == null) return "";
         String rawText = combineRawSpecs(product);
-        if (isMonitor(rawText)) {
+        if (isMonitor(product)) {
             int hz = extractRefreshHz(rawText);
             return hz > 0
                     ? "Loại: Màn hình (" + hz + "Hz, hiển thị mượt tới " + hz + " FPS tùy PC/Laptop kết nối)"
                     : "Loại: Màn hình hiển thị (FPS phụ thuộc PC/Laptop kết nối)";
         }
-        if (isAccessory(rawText, product)) {
+        if (isAccessory(product)) {
             return "Loại: Phụ kiện ngoại vi (hỗ trợ thao tác/âm thanh, không quyết định hiệu năng xử lý của máy)";
         }
 
@@ -169,13 +169,13 @@ public final class ChatbotPerformanceAdvisor {
         }
         String rawText = combineRawSpecs(product);
 
-        if (isMonitor(rawText)) {
+        if (isMonitor(product)) {
             int hz = extractRefreshHz(rawText);
             return hz > 0
                     ? "Đây là màn hình " + hz + "Hz (không tự tạo FPS; khi nối với PC/Laptop mạnh sẽ hiển thị mượt tối đa " + hz + " FPS)."
                     : "Đây là màn hình hiển thị (không tự quyết định mức FPS; FPS phụ thuộc vào cấu hình PC/Laptop kết nối).";
         }
-        if (isAccessory(rawText, product)) {
+        if (isAccessory(product)) {
             return "Đây là phụ kiện ngoại vi hỗ trợ thao tác/trải nghiệm sử dụng, không quyết định hiệu năng xử lý hay mức FPS của máy.";
         }
 
@@ -409,17 +409,38 @@ public final class ChatbotPerformanceAdvisor {
         return stockBonus + tierScore + ramBonus;
     }
 
-    private static boolean isMonitor(String rawLower) {
-        return rawLower.contains("màn hình") || rawLower.contains("man hinh") || rawLower.contains("monitor");
+    private static boolean isMonitor(Products p) {
+        if (p == null) return false;
+        String name = p.getNameProduct() != null ? p.getNameProduct().toLowerCase(Locale.ROOT) : "";
+        String cat = (p.getCategories() != null && p.getCategories().getNameCategories() != null)
+                ? p.getCategories().getNameCategories().toLowerCase(Locale.ROOT) : "";
+        String group = (p.getCategories() != null && p.getCategories().getGroupType() != null)
+                ? p.getCategories().getGroupType().trim().toUpperCase(Locale.ROOT) : "";
+
+        // Never treat a Laptop or Desktop PC as a standalone monitor just because its specs mention "Màn hình 15.6 inch"
+        if (name.contains("laptop") || name.contains("macbook")
+                || name.startsWith("pc ") || name.contains("bộ pc") || name.contains("máy tính bàn")) {
+            return false;
+        }
+        return name.contains("màn hình") || name.contains("man hinh") || name.contains("monitor")
+                || cat.contains("màn hình") || cat.contains("man hinh") || cat.contains("monitor");
     }
 
-    private static boolean isAccessory(String rawLower, Products p) {
-        if (p.getCategories() != null && p.getCategories().getGroupType() != null
-                && "ACCESSORY".equalsIgnoreCase(p.getCategories().getGroupType().trim())) {
+    private static boolean isAccessory(Products p) {
+        if (p == null) return false;
+        String name = p.getNameProduct() != null ? p.getNameProduct().toLowerCase(Locale.ROOT) : "";
+        String cat = (p.getCategories() != null && p.getCategories().getNameCategories() != null)
+                ? p.getCategories().getNameCategories().toLowerCase(Locale.ROOT) : "";
+        String group = (p.getCategories() != null && p.getCategories().getGroupType() != null)
+                ? p.getCategories().getGroupType().trim().toUpperCase(Locale.ROOT) : "";
+
+        if ("ACCESSORY".equals(group)) {
             return true;
         }
-        for (String kw : List.of("chuột", "bàn phím", "tai nghe", "balo", "túi chống sốc", "khăn", "tô vít", "dụng cụ", "cáp", "hub", "lót chuột")) {
-            if (rawLower.contains(kw)) {
+        String nameAndCat = name + " " + cat;
+        for (String kw : List.of("balo", "túi chống sốc", "ram laptop", "ram pc", "ổ cứng", "ssd gắn ngoài",
+                "chuột", "bàn phím", "tai nghe", "khăn", "tô vít", "dụng cụ", "cáp", "hub", "lót chuột", "sạc laptop", "đế tản nhiệt")) {
+            if (nameAndCat.contains(kw)) {
                 return true;
             }
         }
@@ -428,8 +449,7 @@ public final class ChatbotPerformanceAdvisor {
 
     private static boolean isAccessoryOrMonitor(Products p) {
         if (p == null) return true;
-        String raw = combineRawSpecs(p);
-        return isMonitor(raw) || isAccessory(raw, p);
+        return isMonitor(p) || isAccessory(p);
     }
 
     private enum HardwareTier {

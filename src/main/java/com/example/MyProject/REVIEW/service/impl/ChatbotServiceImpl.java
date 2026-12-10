@@ -55,11 +55,11 @@ public class ChatbotServiceImpl implements ChatbotService {
     @Value("${groq.api.url:https://api.groq.com/openai/v1/chat/completions}")
     private String groqApiUrl = "https://api.groq.com/openai/v1/chat/completions";
 
-    @Value("${groq.model:llama-3.3-70b-versatile}")
-    private String groqModel = "llama-3.3-70b-versatile";
+    @Value("${groq.model:qwen/qwen3.8-27b}")
+    private String groqModel = "qwen/qwen3.8-27b";
 
-    @Value("${groq.fallback-models:llama-3.1-8b-instant}")
-    private String groqFallbackModels = "llama-3.1-8b-instant";
+    @Value("${groq.fallback-models:openai/gpt-oss-20b}")
+    private String groqFallbackModels = "openai/gpt-oss-20b";
 
     @Autowired
     public ChatbotServiceImpl(
@@ -345,7 +345,7 @@ public class ChatbotServiceImpl implements ChatbotService {
             }
         }
         if (models.isEmpty()) {
-            models.add("llama-3.3-70b-versatile");
+            models.add("qwen/qwen3.8-27b");
         }
         return List.copyOf(models);
     }

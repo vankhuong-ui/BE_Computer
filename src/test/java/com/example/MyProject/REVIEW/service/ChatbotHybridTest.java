@@ -303,7 +303,7 @@ class ChatbotHybridTest {
         mockServer.expect(requestTo(GROQ_URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer gsk_test_123"))
-                .andExpect(content().string(containsString("\"model\":\"llama-3.3-70b-versatile\"")))
+                .andExpect(content().string(containsString("\"model\":\"qwen/qwen3.8-27b\"")))
                 .andExpect(content().string(containsString("\"role\":\"system\"")))
                 .andExpect(content().string(containsString("\"role\":\"user\"")))
                 .andExpect(content().string(containsString("Laptop Asus Vivobook 15")))
@@ -359,12 +359,12 @@ class ChatbotHybridTest {
 
         mockServer.expect(requestTo(GROQ_URL))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(containsString("\"model\":\"llama-3.3-70b-versatile\"")))
+                .andExpect(content().string(containsString("\"model\":\"qwen/qwen3.8-27b\"")))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));
 
         mockServer.expect(requestTo(GROQ_URL))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content().string(containsString("\"model\":\"llama-3.1-8b-instant\"")))
+                .andExpect(content().string(containsString("\"model\":\"openai/gpt-oss-20b\"")))
                 .andRespond(withSuccess(
                         "{\"choices\":[{\"message\":{\"content\":\"HK COMPUTER hiện có Laptop Asus Vivobook 15 giá 15.990.000₫ (Còn hàng) ạ!\"}}]}",
                         MediaType.APPLICATION_JSON));
@@ -571,6 +571,25 @@ class ChatbotHybridTest {
         assertThat(generalReply)
                 .contains("Laptop Asus Vivobook 15")
                 .contains("học tập, văn phòng");
+    }
+
+    @Test
+    void laptopWithScreenAndKeyboardInSpecsIsNotMisclassifiedAsMonitorOrAccessory() {
+        Products dell = createProduct(10L, "Laptop Dell Latitude 5500 Core i5 — Màn 15.6 inch Kèm Phím Số",
+                "Dell", "Laptop Văn Phòng", new BigDecimal("8490000"),
+                "CPU: Intel Core i5-8365U | RAM: 16GB DDR4 | Màn hình: 15.6 inch FHD | Bàn phím có phím số",
+                "Laptop doanh nhân bền bỉ");
+        Products monitor = createProduct(30L, "Màn hình LG UltraGear 27 inch 144Hz",
+                "LG", "Màn hình Gaming", new BigDecimal("5490000"),
+                "27 inch FHD | IPS | 144Hz | 1ms", "Màn hình chơi game");
+
+        String laptopSummary = ChatbotPerformanceAdvisor.estimateSummary(dell, "tu van laptop van phong");
+        assertThat(laptopSummary)
+                .doesNotContain("Đây là màn hình hiển thị")
+                .doesNotContain("phụ kiện ngoại vi");
+
+        String monitorSummary = ChatbotPerformanceAdvisor.estimateSummary(monitor, "choi game bao nhieu fps");
+        assertThat(monitorSummary).contains("màn hình 144Hz");
     }
 
     private Products createProduct(
