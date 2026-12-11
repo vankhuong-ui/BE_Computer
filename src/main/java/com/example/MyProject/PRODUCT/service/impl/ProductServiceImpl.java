@@ -311,7 +311,7 @@ public class ProductServiceImpl implements ProductService {
         if (productId == null) {
             throw new BusinessException("Mã sản phẩm không được để trống");
         }
-        return productRepository.findById(productId)
+        return productRepository.findByIdWithBrandAndCategory(productId)
                 .orElseThrow(() -> new BusinessException("Sản phẩm không tồn tại: #" + productId));
     }
 
