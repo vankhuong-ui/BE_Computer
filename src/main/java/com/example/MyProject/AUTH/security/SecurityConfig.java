@@ -104,10 +104,11 @@ public class SecurityConfig {
                         ).permitAll()
 
                         // --------------------------------
-                        // Public APIs
+                        // Public APIs (locked by HTTP method)
                         // --------------------------------
-                        .requestMatchers(HttpMethod.GET, "/api/media/**", "/api/branches").permitAll()
-                        .requestMatchers(
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/media/**",
+                                "/api/branches",
                                 "/api/inventory/{id_product}/user",
                                 "/api/brands",
                                 "/api/brands/search",
@@ -120,7 +121,9 @@ public class SecurityConfig {
                                 "/api/products/{id}/detailproduct",
                                 "/api/products/*/product_brands",
                                 "/api/products/*/product_categories",
-                                "/api/products/*/*/product_categories_brands",
+                                "/api/products/*/*/product_categories_brands"
+                        ).permitAll()
+                        .requestMatchers(HttpMethod.POST,
                                 "/api/chat",
                                 "/api/payment/sepay-webhook",
                                 "/api/repairs"
