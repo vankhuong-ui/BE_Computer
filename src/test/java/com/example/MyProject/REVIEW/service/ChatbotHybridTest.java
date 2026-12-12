@@ -409,6 +409,7 @@ class ChatbotHybridTest {
 
         mockServer.expect(requestTo(GROQ_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
         mockServer.expect(requestTo(GROQ_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        mockServer.expect(requestTo(GROQ_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
 
         String reply = chatbotService.chat("Laptop Asus Vivobook còn hàng không?");
 

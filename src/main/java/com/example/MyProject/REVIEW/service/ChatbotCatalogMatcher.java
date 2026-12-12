@@ -18,8 +18,8 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class ChatbotCatalogMatcher {
 
-    private static final int MAX_SEARCH_RESULTS = 8;
-    private static final int MAX_LIST_RESULTS = 15;
+    private static final int MAX_SEARCH_RESULTS = 5;
+    private static final int MAX_LIST_RESULTS = 8;
     private static final int MAX_COMPACT_CATALOG_SIZE = 20;
 
     private static final Pattern RANGE_PRICE_PATTERN = Pattern.compile(
