@@ -84,7 +84,10 @@ sequenceDiagram
 2. Sau khi người dùng xác thực với Google, `CustomOAuth2UserService` kiểm tra `gmail` trong bảng `account`:
    - Nếu chưa tồn tại: tự động khởi tạo tài khoản mới với `enabled = true`, `role = USER`, gắn `googleid`.
    - Nếu đã tồn tại: cập nhật `googleid` (nếu chưa có).
-3. `OAuth2SuccessHandler` kiểm tra `account.isEnabled()` (nếu bị khóa sẽ chuyển hướng về `/?error=account_disabled`), tạo `RefreshToken` (gắn vào cookie `HttpOnly`) và sinh `accessToken` JWT, sau đó **hủy ngay `HttpSession` tạm** để các lời gọi REST API kế tiếp hoàn toàn stateless theo Bearer Token, rồi redirect về `${app.frontend-url}/#accessToken=<JWT>&...` (hoặc `/trangchu-admin.html#...` nếu là Admin).
+3. `OAuth2SuccessHandler` kiểm tra vai trò và trạng thái tài khoản:
+   - Nếu là tài khoản `ADMIN` / `ROLE_ADMIN`: **từ chối đăng nhập qua cổng Google OAuth2 khách hàng**, hủy ngay `HttpSession`, xóa `SecurityContext` và chuyển hướng về `/?error=oauth_portal_denied`.
+   - Nếu tài khoản bị khóa (`enabled = false`): hủy `HttpSession`, xóa `SecurityContext` và chuyển hướng về `/?error=account_disabled`.
+   - Nếu là khách hàng hợp lệ: tạo `RefreshToken` (gắn vào cookie `HttpOnly`) và sinh `accessToken` JWT, sau đó **hủy ngay `HttpSession` tạm** để các lời gọi REST API kế tiếp hoàn toàn stateless theo Bearer Token, rồi redirect về `${app.frontend-url}/#accessToken=<JWT>&...`.
 4. Đối với tài khoản tạo qua Google chưa có mật khẩu nội bộ (`password` rỗng), người dùng có thể đặt mật khẩu lần đầu qua `POST /api/account/set-gg-password` (kiểm tra bằng `GET /api/account/check-password`, cả hai đều yêu cầu Bearer Access Token hợp lệ).
 5. Khi xác thực request bảo vệ, `JwtService.validateToken` kiểm tra đồng thời hạn sử dụng, `gmail` (`sub`) và đối chiếu chéo `claim("id")` khớp với `account.getId()` trong DB; các Service lấy định danh thông qua `SecurityUtils.requireCurrentAccount()`.
 

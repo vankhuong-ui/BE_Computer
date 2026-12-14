@@ -5,33 +5,33 @@ Chatbot kết hợp tra cứu catalog/trạng thái còn hàng với Groq tùy c
 ## 1. Thành phần và cấu hình
 
 - API: `ChatController` (`POST /api/chat`).
-- Nghiệp vụ: `ChatbotServiceImpl`, `ChatbotCatalogMatcher`, `ChatbotPerformanceAdvisor`, `ChatbotGuardrail`.
-- Rate limit và lịch sử phiên: `RedisRateLimiterService`.
+- Nghiệp vụ: `ChatbotServiceImpl`, `ChatbotCatalogMatcher`, `ChatbotPerformanceAdvisor` (phân tích hồ sơ phần cứng đa nhu cầu: game/FPS, đồ họa, lập trình, văn phòng theo thông số thật), `ChatbotContextAndReplyBuilder` (dựng ngữ cảnh DB & câu trả lời cục bộ), `ChatbotGuardrail`.
+- Rate limit, lịch sử phiên & sản phẩm đang xem: `RedisRateLimiterService` (Redis Upstash kết hợp circuit-breaker 60 giây fallback sang bộ nhớ RAM giới hạn 4.096 bucket / 1.024 phiên chat để tránh gián đoạn trên Free Tier).
 - Giao diện: `FE_Computer/assets/js/chat-widget.js`.
-- Model mặc định và model dự phòng được cấu hình bởi `groq.model` và `groq.fallback-models`; API key nằm trong `GROQ_API_KEY`. Không ghi khóa thật vào tài liệu hoặc mã nguồn.
+- Chuỗi 3 model Groq mặc định: `groq.model=qwen/qwen3.8-27b` và `groq.fallback-models=openai/gpt-oss-20b,qwen/qwen3-32b`; API key nằm trong `GROQ_API_KEY`. Không ghi khóa thật vào tài liệu hoặc mã nguồn.
 
 ## 2. Luồng xử lý
 
 ```mermaid
 flowchart TD
-    A["POST /api/chat: message, sessionId, productId?"] --> B["Giới hạn IP 60/phút và session 15/phút"]
+    A["POST /api/chat: message, sessionId, productId?"] --> B["Giới hạn IP 60/phút và session 15/phút<br/>(Redis + RAM Circuit Fallback)"]
     B -->|"Vượt giới hạn"| C["Trả lời yêu cầu chờ"]
-    B -->|"Redis lỗi/không cấu hình khi cần Groq"| D["Từ chối tạm thời, không gọi model"]
+    B -->|"Thiếu rate limiter bean / IP khi cần Groq"| D["Từ chối tạm thời, không gọi model"]
     B -->|"Được phép"| E["Kiểm tra đầu vào bằng ChatbotGuardrail"]
     E -->|"Không hợp lệ"| F["Trả lời từ chối/nhắc quy tắc"]
-    E -->|"Hợp lệ"| G["Nhận diện ý định, sản phẩm đang xem (productId/Redis) và khoảng giá"]
-    G --> H["Tìm sản phẩm và trạng thái Còn hàng/Tạm hết hàng trong catalog một kho"]
-    H --> I["Tạo dữ liệu cửa hàng và câu trả lời cục bộ dự phòng"]
+    E -->|"Hợp lệ"| G["Nhận diện ý định, nhu cầu phần cứng, productId/Redis & khoảng giá"]
+    G --> H["Tìm sản phẩm & phân tích specs (ChatbotPerformanceAdvisor) trong kho một showroom"]
+    H --> I["ChatbotContextAndReplyBuilder dựng dữ liệu cửa hàng & câu trả lời cục bộ"]
     I --> J{"Có Groq API key?"}
     J -->|"Không"| K["Trả lời cục bộ"]
-    J -->|"Có"| L["Gọi chuỗi model Groq"]
+    J -->|"Có"| L["Gọi chuỗi 3 model Groq<br/>(qwen3.8-27b → gpt-oss-20b → qwen3-32b)"]
     L -->|"Thất bại"| K
-    L -->|"Có phản hồi"| M["Lọc đầu ra, dùng fallback nếu không đạt"]
-    M --> N["Trả câu trả lời và lưu lịch sử phiên"]
+    L -->|"Có phản hồi"| M["Lọc đầu ra (chặn đối thủ & lộ số lượng tồn), dùng fallback nếu không đạt"]
+    M --> N["Trả câu trả lời và lưu lịch sử 6 lượt (TTL 20 phút)"]
     K --> N
 ```
 
-Rate limit dùng bucket IP cố định 60 request/phút và bucket session 15 request/phút; `sessionId` client không còn là khóa duy nhất. Session ID được làm sạch, giới hạn độ dài và băm trước khi dùng làm khóa lịch sử Redis. Khi Redis báo lỗi hoặc bucket không thể kiểm tra, API không gọi Groq và trả thông báo tạm thời; nếu Redis bean không được cấu hình trong khi có Groq key, chatbot cũng từ chối gọi model.
+Rate limit dùng bucket IP cố định 60 request/phút và bucket session 15 request/phút; `sessionId` client không còn là khóa duy nhất. Session ID được làm sạch, giới hạn độ dài và băm SHA-256 trước khi dùng làm khóa lịch sử (tối đa 6 lượt = 12 tin nhắn, TTL 20 phút). Khi Redis tạm gián đoạn, `RedisRateLimiterService` mở circuit-breaker trong 60 giây và tự động chuyển sang bộ đếm & bộ nhớ phiên giới hạn trong RAM để chatbot không bị treo hoặc mất ngữ cảnh; nếu bean `RedisRateLimiterService` không được cấu hình hoặc thiếu `clientIp` khi cần gọi Groq, chatbot vẫn từ chối gọi model (fail-closed).
 
 IP lấy từ `HttpServletRequest.getRemoteAddr()`. `server.forward-headers-strategy=native` để Tomcat chỉ áp dụng header chuyển tiếp khi kết nối đến từ proxy khớp cấu hình `internal-proxies`, thay vì tin header do mọi client gửi. Nếu proxy triển khai không thuộc dải tin cậy mặc định, cần cấu hình `server.tomcat.remoteip.internal-proxies` đúng theo địa chỉ proxy thực tế; không mở rộng danh sách theo giá trị do client cung cấp. Vẫn cần smoke test trên staging để xác nhận request giả mạo `X-Forwarded-For` không đổi được IP bucket và request qua proxy tin cậy nhận đúng IP client. Không dùng raw header trực tiếp trong controller.
 
@@ -45,5 +45,5 @@ Câu hỏi về địa chỉ, giờ hoạt động hoặc hotline được nhậ
 - Câu hỏi thông tin showroom có câu trả lời cục bộ chính xác, gồm địa chỉ, hotline, giờ hoạt động và đường dẫn tới khu showroom.
 - Output guardrail lọc phản hồi AI trước khi trả về frontend; frontend escape nội dung và chỉ chuyển đổi liên kết nội bộ được whitelist.
 - Khi không có Groq, fallback cục bộ vẫn trả lời FAQ showroom, giá và trạng thái `Còn hàng`/`Tạm hết hàng`, bảo hành, sửa chữa, thanh toán, sản phẩm đang xem và liên kết thao tác; các nhóm này được bao phủ trong `ChatbotHybridTest`.
-- Redis lỗi không được fail-open cho luồng chatbot; các limiter khác vẫn giữ hành vi fail-open hiện có.
+- Khi Redis tạm lỗi, `RedisRateLimiterService` chuyển sang bộ đếm cố định trong RAM (circuit-breaker 60s) để vẫn giữ rate limit và lịch sử phiên; nếu thiếu `RedisRateLimiterService` bean hoặc thiếu IP khi có Groq key thì luồng chatbot vẫn fail-closed.
 - Trạng thái `Còn hàng`/`Tạm hết hàng` chỉ đáng tin tại thời điểm truy vấn; kiểm tra số lượng tồn kho thực tế vẫn được thực hiện khi tạo đơn ở backend.

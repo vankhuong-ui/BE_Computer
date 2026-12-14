@@ -8,7 +8,7 @@ Khách gửi yêu cầu qua `POST /api/warranty/claims`. Backend xác thực quy
 
 ## 2. Đặt lịch sửa chữa
 
-`POST /api/repairs` hỗ trợ cả khách đã đăng nhập (lấy `Account` qua `SecurityUtils.findCurrentAccount()`) lẫn khách vãng lai. `serviceMethod=AT_STORE` nghĩa là tiếp nhận tại showroom chính (`123 Thái Hà`); `AT_HOME` yêu cầu nhập địa chỉ hỗ trợ tận nơi (trên giao diện có tích hợp nút định vị GPS 1 chạm để điền nhanh địa chỉ — xem thêm [Luồng 07](./07-luong-dia-chi-nhan-hang-va-dinh-vi-ban-do.md)). Ở tầng DB, cột `repair_bookings.branch_name` được giữ nguyên và tự động gán tên showroom chính từ `BranchService` để bảo toàn tính tương thích ngược. Khách theo dõi lịch hẹn trong `profile.html`, Admin lọc và cập nhật tiến độ tại `admin-repairs.html`.
+`POST /api/repairs` hỗ trợ cả khách đã đăng nhập (lấy `Account` qua `SecurityUtils.findCurrentAccount()`) lẫn khách vãng lai, kèm giới hạn chống spam theo IP (**5 yêu cầu / 10 phút / IP** qua `RedisRateLimiterService` với khóa `repair:ip:<ip>`). `serviceMethod=AT_STORE` nghĩa là tiếp nhận tại showroom chính (`123 Thái Hà`); `AT_HOME` yêu cầu nhập địa chỉ hỗ trợ tận nơi (trên giao diện có tích hợp nút định vị GPS 1 chạm để điền nhanh địa chỉ — xem thêm [Luồng 07](./07-luong-dia-chi-nhan-hang-va-dinh-vi-ban-do.md)). Ở tầng DB, cột `repair_bookings.branch_name` được giữ nguyên và tự động gán tên showroom chính từ `BranchService` để bảo toàn tính tương thích ngược. Khách theo dõi lịch hẹn trong `profile.html`, Admin lọc và cập nhật tiến độ tại `admin-repairs.html`.
 
 ## 3. Đánh giá sản phẩm
 
