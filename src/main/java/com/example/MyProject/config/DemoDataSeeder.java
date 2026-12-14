@@ -33,6 +33,7 @@ import com.example.MyProject.REVIEW.repository.ReviewRepository;
 import com.example.MyProject.REVIEW.repository.WarrantyClaimRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -73,9 +74,16 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final RepairBookingRepository repairBookingRepository;
     private final WebNotificationRepository webNotificationRepository;
 
+    @Value("${app.seed.force:false}")
+    private boolean forceSeed;
+
     @Override
     @Transactional
     public void run(String... args) {
+        if (!forceSeed && productRepository.count() > 0 && accountRepository.count() > 0) {
+            log.info("Catalog & accounts already seeded; skipping DemoDataSeeder for fast startup (set APP_SEED_FORCE=true to re-sync).");
+            return;
+        }
         log.info("Synchronizing single-store catalog & sample dataset for HK COMPUTER...");
         Account admin = seedAccountIfAbsent("admin@hkcomputer.vn", "Quản trị viên HK", "Admin@123", "ADMIN");
         Account customer1 = seedAccountIfAbsent("khachhang@hkcomputer.vn", "Nguyễn Văn An", "User@123", "USER");

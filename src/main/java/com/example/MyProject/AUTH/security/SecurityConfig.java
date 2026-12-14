@@ -6,6 +6,7 @@ import com.example.MyProject.AUTH.security.OAuth.OAuth2SuccessHandler;
 import com.example.MyProject.AUTH.security.custom.CustomOAuth2UserService;
 import com.example.MyProject.AUTH.security.jwt.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
@@ -28,6 +29,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -46,6 +48,9 @@ public class SecurityConfig {
     private final CustomAuthenticationEntryPoint customAuthenticationEntryPoint;
 
     private final CustomAccessDeniedHandler customAccessDeniedHandler;
+
+    @Value("${app.cors.allowed-origins:http://localhost:5500,http://127.0.0.1:5500,http://localhost:5173,http://127.0.0.1:5173,https://hoang89computer.vercel.app,https://vankhuongdev.id.vn,https://www.vankhuongdev.id.vn}")
+    private String allowedOriginsRaw;
 
     /**
      * ==============================
@@ -106,7 +111,9 @@ public class SecurityConfig {
                         // --------------------------------
                         // Public APIs (locked by HTTP method)
                         // --------------------------------
+                        .requestMatchers(HttpMethod.HEAD, "/api/health").permitAll()
                         .requestMatchers(HttpMethod.GET,
+                                "/api/health",
                                 "/api/media/**",
                                 "/api/branches",
                                 "/api/inventory/{id_product}/user",
@@ -176,13 +183,11 @@ public class SecurityConfig {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
-        configuration.setAllowedOrigins(List.of(
-                "http://localhost:5500",
-                "http://127.0.0.1:5500",
-                "https://hoang89computer.vercel.app",
-                "https://vankhuongdev.id.vn",
-                "https://www.vankhuongdev.id.vn"
-        ));
+        List<String> allowedOrigins = Arrays.stream(allowedOriginsRaw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        configuration.setAllowedOrigins(allowedOrigins);
 
         configuration.setAllowedMethods(List.of(
                 "GET",

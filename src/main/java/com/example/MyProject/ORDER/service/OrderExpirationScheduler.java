@@ -27,13 +27,19 @@ public class OrderExpirationScheduler {
     @Value("${orders.expiration.minutes:30}")
     private long expirationMinutes = 30;
 
-    @Scheduled(fixedDelayString = "${orders.expiration.scan-ms:300000}", initialDelayString = "${orders.expiration.initial-delay-ms:60000}")
+    @Scheduled(fixedDelayString = "${orders.expiration.scan-ms:900000}", initialDelayString = "${orders.expiration.initial-delay-ms:120000}")
     public int cancelExpiredUnpaidOrders() {
         if (!expirationEnabled) {
             return 0;
         }
         LocalDateTime cutoff = LocalDateTime.now().minusMinutes(Math.max(5, expirationMinutes));
-        List<Long> expiredIds = ordersRepository.findExpiredUnpaidOrderIds(cutoff);
+        List<Long> expiredIds;
+        try {
+            expiredIds = ordersRepository.findExpiredUnpaidOrderIds(cutoff);
+        } catch (Exception e) {
+            log.warn("Skipped expired-order scan due to transient DB error: {}", e.getMessage());
+            return 0;
+        }
         if (expiredIds == null || expiredIds.isEmpty()) {
             return 0;
         }
