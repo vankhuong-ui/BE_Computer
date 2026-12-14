@@ -11,10 +11,10 @@ public class SePayConfig {
     @Value("${sepay.bank-name:TPBank}")
     private String bankName;
 
-    @Value("${sepay.account-number:10000731064}")
+    @Value("${sepay.account-number:}")
     private String accountNumber;
 
-    @Value("${sepay.account-name:DO VAN KHUONG}")
+    @Value("${sepay.account-name:}")
     private String accountName;
 
     @Value("${sepay.webhook-api-key:}")

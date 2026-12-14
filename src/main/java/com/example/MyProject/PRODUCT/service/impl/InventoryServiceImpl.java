@@ -191,13 +191,8 @@ public class InventoryServiceImpl implements InventoryService {
                 ? inventoryRepository.decreaseProductStockAtBranch(product.getId(), branchId, quantity)
                 : 0;
         if (updatedRows == 0) {
-            int avail = (branchId != null
-                    ? inventoryRepository.findByProducts_IdAndBranch_Id(product.getId(), branchId)
-                    : inventoryRepository.findByProducts_Id(product.getId()))
-                    .map(i -> Math.max(0, i.getSoluong()))
-                    .orElse(0);
             throw new BusinessException(
-                    "Sản phẩm \"" + product.getNameProduct() + "\" hiện chỉ còn " + avail + " máy trong kho, không đủ số lượng (" + quantity + ")."
+                    "Sản phẩm \"" + product.getNameProduct() + "\" hiện không đủ số lượng trong kho cho yêu cầu (" + quantity + "). Vui lòng giảm số lượng hoặc chọn sản phẩm khác."
             );
         }
         evictCache();

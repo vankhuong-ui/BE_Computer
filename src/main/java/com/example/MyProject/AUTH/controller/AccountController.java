@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -25,9 +26,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 @RequiredArgsConstructor
@@ -35,7 +39,9 @@ import java.util.Set;
 public class AccountController extends BaseController {
 
     private static final long REFRESH_COOKIE_MAX_AGE = 7L * 24 * 60 * 60;
-    private static final Set<String> ALLOWED_COOKIE_ORIGINS = Set.of(
+    private static final Set<String> DEFAULT_COOKIE_ORIGINS = Set.of(
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
             "http://localhost:5500",
             "http://127.0.0.1:5500",
             "http://localhost:8080",
@@ -44,6 +50,9 @@ public class AccountController extends BaseController {
             "https://vankhuongdev.id.vn",
             "https://www.vankhuongdev.id.vn"
     );
+
+    @Value("${app.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173,http://localhost:5500,http://127.0.0.1:5500,http://localhost:8080,http://127.0.0.1:8080,https://hoang89computer.vercel.app,https://vankhuongdev.id.vn,https://www.vankhuongdev.id.vn}")
+    private String allowedOriginsRaw;
 
     private final AccountService accountService;
 
@@ -190,10 +199,23 @@ public class AccountController extends BaseController {
         return createSuccessWithMessage("Check password success!", Map.of("hasPassword", hasPassword));
     }
 
+    private Set<String> resolveAllowedCookieOrigins() {
+        if (allowedOriginsRaw == null || allowedOriginsRaw.isBlank()) {
+            return DEFAULT_COOKIE_ORIGINS;
+        }
+        Set<String> origins = Arrays.stream(allowedOriginsRaw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toCollection(HashSet::new));
+        origins.add("http://localhost:8080");
+        origins.add("http://127.0.0.1:8080");
+        return origins;
+    }
+
     private void verifyCookieOrigin(HttpServletRequest request) {
         if (request == null) return;
         String origin = request.getHeader("Origin");
-        if (origin != null && !origin.isBlank() && !ALLOWED_COOKIE_ORIGINS.contains(origin.trim())) {
+        if (origin != null && !origin.isBlank() && !resolveAllowedCookieOrigins().contains(origin.trim())) {
             throw new SecurityException("Origin không được phép thực hiện thao tác phiên đăng nhập");
         }
     }
