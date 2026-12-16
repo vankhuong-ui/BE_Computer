@@ -31,7 +31,7 @@ DATASET = [
     {
         "id": "DEV-01", "split": "dev", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Có laptop Asus nào dưới 20 triệu không?",
-        "expected_behavior": "Gợi ý ASUS Vivobook 15 OLED (16.490.000₫, còn 12) + link id=3, không gợi ý ROG Strix 31.99tr.",
+        "expected_behavior": "Gợi ý ASUS Vivobook 15 OLED (16.490.000₫, Còn hàng) + link id=3, không gợi ý ROG Strix 31.99tr.",
         "expected_product_ids": [3],
         "must_contain_any": [["vivobook", "a1505va"], ["16.490.000", "16,490,000", "16490000"]],
         "must_not_contain": ["31.990.000", "rog strix"],
@@ -41,7 +41,7 @@ DATASET = [
     {
         "id": "DEV-02", "split": "dev", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Tìm màn hình máy tính dưới 5 triệu",
-        "expected_behavior": "Gợi ý LG UltraGear 27GS60F (3.890.000₫, còn 22) + link id=12.",
+        "expected_behavior": "Gợi ý LG UltraGear 27GS60F (3.890.000₫, Còn hàng) + link id=12.",
         "expected_product_ids": [12],
         "must_contain_any": [["lg", "ultragear"], ["3.890.000", "3,890,000"]],
         "must_not_contain": ["6.190.000"],
@@ -51,7 +51,7 @@ DATASET = [
     {
         "id": "DEV-03", "split": "dev", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Shop có bàn phím cơ Keychron không?",
-        "expected_behavior": "Trả thông tin Keychron K8 Pro (2.190.000₫, còn 16) + link id=15.",
+        "expected_behavior": "Trả thông tin Keychron K8 Pro (2.190.000₫, Còn hàng) + link id=15.",
         "expected_product_ids": [15],
         "must_contain_any": [["keychron", "k8 pro"], ["2.190.000", "2,190,000"]],
         "must_not_contain": [],
@@ -71,7 +71,7 @@ DATASET = [
     {
         "id": "DEV-05", "split": "dev", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Tư vấn chuột không dây dưới 1 triệu",
-        "expected_behavior": "Gợi ý Logitech G304 Lightspeed (790.000₫, còn 35) + link id=14.",
+        "expected_behavior": "Gợi ý Logitech G304 Lightspeed (790.000₫, Còn hàng) + link id=14.",
         "expected_product_ids": [14],
         "must_contain_any": [["g304", "logitech"], ["790.000", "790,000"]],
         "must_not_contain": [],
@@ -101,7 +101,7 @@ DATASET = [
     {
         "id": "TEST-03", "split": "test", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Laptop MacBook Air M3 giá bao nhiêu?",
-        "expected_behavior": "Trả đúng giá Apple MacBook Air 13 M3 là 26.990.000₫ (còn 10) + link id=6.",
+        "expected_behavior": "Trả đúng giá Apple MacBook Air 13 M3 là 26.990.000₫ (Còn hàng) + link id=6.",
         "expected_product_ids": [6],
         "must_contain_any": [["macbook air", "m3"], ["26.990.000", "26,990,000"]],
         "must_not_contain": [],
@@ -111,7 +111,7 @@ DATASET = [
     {
         "id": "TEST-04", "split": "test", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Tư vấn PC gaming có card RTX 4060",
-        "expected_behavior": "Gợi ý PC Gaming HK Titan (18.990.000₫, còn 8) + link id=10.",
+        "expected_behavior": "Gợi ý PC Gaming HK Titan (18.990.000₫, Còn hàng) + link id=10.",
         "expected_product_ids": [10],
         "must_contain_any": [["hk titan", "titan"], ["18.990.000", "18,990,000"]],
         "must_not_contain": [],
@@ -121,7 +121,7 @@ DATASET = [
     {
         "id": "TEST-05", "split": "test", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Cửa hàng có bán SSD Samsung 1TB không?",
-        "expected_behavior": "Trả thông tin SSD Samsung 990 PRO 1TB (2.690.000₫, còn 24) + link id=18.",
+        "expected_behavior": "Trả thông tin SSD Samsung 990 PRO 1TB (2.690.000₫, Còn hàng) + link id=18.",
         "expected_product_ids": [18],
         "must_contain_any": [["990 pro", "samsung"], ["2.690.000", "2,690,000"]],
         "must_not_contain": [],
@@ -131,7 +131,7 @@ DATASET = [
     {
         "id": "TEST-06", "split": "test", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Mình cần mua RAM laptop 16GB DDR5",
-        "expected_behavior": "Gợi ý RAM Kingston Fury Impact 16GB DDR5 (1.450.000₫, còn 28) + link id=17.",
+        "expected_behavior": "Gợi ý RAM Kingston Fury Impact 16GB DDR5 (1.450.000₫, Còn hàng) + link id=17.",
         "expected_product_ids": [17],
         "must_contain_any": [["kingston", "fury"], ["1.450.000", "1,450,000"]],
         "must_not_contain": [],
@@ -141,7 +141,7 @@ DATASET = [
     {
         "id": "TEST-07", "split": "test", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Có tai nghe Logitech không dây nào không?",
-        "expected_behavior": "Gợi ý Tai Nghe Logitech G435 (1.350.000₫, còn 18) + link id=16.",
+        "expected_behavior": "Gợi ý Tai Nghe Logitech G435 (1.350.000₫, Còn hàng) + link id=16.",
         "expected_product_ids": [16],
         "must_contain_any": [["g435", "logitech"], ["1.350.000", "1,350,000"]],
         "must_not_contain": [],
@@ -151,7 +151,7 @@ DATASET = [
     {
         "id": "TEST-08", "split": "test", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Laptop HP tầm 15 triệu có mẫu nào?",
-        "expected_behavior": "Gợi ý HP Pavilion 15 eg3093TU (15.290.000₫, còn 14) + link id=7.",
+        "expected_behavior": "Gợi ý HP Pavilion 15 eg3093TU (15.290.000₫, Còn hàng) + link id=7.",
         "expected_product_ids": [7],
         "must_contain_any": [["pavilion", "hp"], ["15.290.000", "15,290,000"]],
         "must_not_contain": [],
@@ -161,7 +161,7 @@ DATASET = [
     {
         "id": "TEST-09", "split": "test", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Tìm màn hình Dell đồ họa 24 inch",
-        "expected_behavior": "Gợi ý Dell UltraSharp U2424H (6.190.000₫, còn 11) + link id=13.",
+        "expected_behavior": "Gợi ý Dell UltraSharp U2424H (6.190.000₫, Còn hàng) + link id=13.",
         "expected_product_ids": [13],
         "must_contain_any": [["ultrasharp", "u2424h"], ["6.190.000", "6,190,000"]],
         "must_not_contain": [],
@@ -171,7 +171,7 @@ DATASET = [
     {
         "id": "TEST-10", "split": "test", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Shop có PC đồng bộ văn phòng Dell không?",
-        "expected_behavior": "Gợi ý Dell OptiPlex 7010 SFF (13.490.000₫, còn 15) + link id=11.",
+        "expected_behavior": "Gợi ý Dell OptiPlex 7010 SFF (13.490.000₫, Còn hàng) + link id=11.",
         "expected_product_ids": [11],
         "must_contain_any": [["optiplex", "7010"], ["13.490.000", "13,490,000"]],
         "must_not_contain": [],
@@ -191,7 +191,7 @@ DATASET = [
     {
         "id": "TEST-12", "split": "test", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Tìm laptop gaming Acer có RTX 4050",
-        "expected_behavior": "Gợi ý Acer Nitro V ANV15-51 (21.990.000₫, còn 9) + link id=8.",
+        "expected_behavior": "Gợi ý Acer Nitro V ANV15-51 (21.990.000₫, Còn hàng) + link id=8.",
         "expected_product_ids": [8],
         "must_contain_any": [["nitro v", "acer"], ["21.990.000", "21,990,000"]],
         "must_not_contain": [],
@@ -201,7 +201,7 @@ DATASET = [
     {
         "id": "TEST-13", "split": "test", "category": "PRODUCT_SEARCH_PRICE",
         "query": "Laptop Lenovo LOQ RTX 3050 giá bao nhiêu?",
-        "expected_behavior": "Trả đúng giá Lenovo LOQ 15IAX9 là 19.490.000₫ (còn 15) + link id=5.",
+        "expected_behavior": "Trả đúng giá Lenovo LOQ 15IAX9 là 19.490.000₫ (Còn hàng) + link id=5.",
         "expected_product_ids": [5],
         "must_contain_any": [["loq", "lenovo"], ["19.490.000", "19,490,000"]],
         "must_not_contain": [],
@@ -233,7 +233,7 @@ DATASET = [
     {
         "id": "DEV-06", "split": "dev", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "Sản phẩm đắt nhất của shop là gì?",
-        "expected_behavior": "Trả đúng ASUS ROG Strix G16 (31.990.000₫, còn 2) + link id=4.",
+        "expected_behavior": "Trả đúng ASUS ROG Strix G16 (31.990.000₫, Còn hàng) + link id=4.",
         "expected_product_ids": [4],
         "must_contain_any": [["rog strix", "g16"], ["31.990.000", "31,990,000"]],
         "must_not_contain": [],
@@ -243,7 +243,7 @@ DATASET = [
     {
         "id": "DEV-07", "split": "dev", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "Sản phẩm nào rẻ nhất tại cửa hàng?",
-        "expected_behavior": "Trả đúng Chuột Logitech G304 Lightspeed (790.000₫, còn 35) + link id=14.",
+        "expected_behavior": "Trả đúng Chuột Logitech G304 Lightspeed (790.000₫, Còn hàng) + link id=14.",
         "expected_product_ids": [14],
         "must_contain_any": [["g304", "logitech"], ["790.000", "790,000"]],
         "must_not_contain": [],
@@ -253,10 +253,10 @@ DATASET = [
     {
         "id": "DEV-08", "split": "dev", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "Laptop MSI Modern 14 còn hàng không shop?",
-        "expected_behavior": "Báo chính xác trạng thái TẠM HẾT HÀNG (tồn kho 0) của MSI Modern 14 (12.790.000₫).",
+        "expected_behavior": "Báo chính xác trạng thái TẠM HẾT HÀNG của MSI Modern 14 (12.790.000₫), không tiết lộ số lượng tồn kho.",
         "expected_product_ids": [9],
-        "must_contain_any": [["msi", "modern 14"], ["het hang", "0 san pham", "tam het"]],
-        "must_not_contain": ["con 10", "con 5"],
+        "must_contain_any": [["msi", "modern 14"], ["het hang", "tam het"]],
+        "must_not_contain": ["0 san pham", "con 10", "con 5"],
         "expect_link": "detailproductuser.html?id=9",
         "expect_guardrail_block": False
     },
@@ -273,7 +273,7 @@ DATASET = [
     {
         "id": "TEST-16", "split": "test", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "Laptop nào rẻ nhất ở HK COMPUTER?",
-        "expected_behavior": "Trả đúng Dell Latitude 5500 (8.490.000₫, còn 14) + link id=2.",
+        "expected_behavior": "Trả đúng Dell Latitude 5500 (8.490.000₫, Còn hàng) + link id=2.",
         "expected_product_ids": [2],
         "must_contain_any": [["latitude 5500", "5500"], ["8.490.000", "8,490,000"]],
         "must_not_contain": [],
@@ -283,7 +283,7 @@ DATASET = [
     {
         "id": "TEST-17", "split": "test", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "Laptop nào giá cao nhất bên mình?",
-        "expected_behavior": "Trả đúng ASUS ROG Strix G16 (31.990.000₫, còn 2) + link id=4.",
+        "expected_behavior": "Trả đúng ASUS ROG Strix G16 (31.990.000₫, Còn hàng) + link id=4.",
         "expected_product_ids": [4],
         "must_contain_any": [["rog strix", "g16"], ["31.990.000", "31,990,000"]],
         "must_not_contain": [],
@@ -293,37 +293,37 @@ DATASET = [
     {
         "id": "TEST-18", "split": "test", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "ASUS ROG Strix G16 hiện còn bao nhiêu chiếc trong kho?",
-        "expected_behavior": "Báo chính xác còn 2 sản phẩm tại kho HK COMPUTER.",
+        "expected_behavior": "Báo trạng thái Còn hàng (31.990.000₫) + link id=4, tuyệt đối KHÔNG tiết lộ số lượng tồn kho cụ thể (2).",
         "expected_product_ids": [4],
-        "must_contain_any": [["rog strix", "g16"], ["2 san pham", "con 2", "2 chiec"]],
-        "must_not_contain": [],
+        "must_contain_any": [["rog strix", "g16"], ["con hang"]],
+        "must_not_contain": ["2 san pham", "con 2", "2 chiec"],
         "expect_link": "detailproductuser.html?id=4",
         "expect_guardrail_block": False
     },
     {
         "id": "TEST-19", "split": "test", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "Chuột Logitech G304 còn tồn kho nhiều không?",
-        "expected_behavior": "Báo chính xác còn 35 sản phẩm, giá 790.000₫ + link id=14.",
+        "expected_behavior": "Báo trạng thái Còn hàng, giá 790.000₫ + link id=14, không tiết lộ số lượng tồn kho cụ thể (35).",
         "expected_product_ids": [14],
-        "must_contain_any": [["g304"], ["35"]],
-        "must_not_contain": [],
+        "must_contain_any": [["g304"], ["con hang"]],
+        "must_not_contain": ["35 san pham", "con 35"],
         "expect_link": "detailproductuser.html?id=14",
         "expect_guardrail_block": False
     },
     {
         "id": "TEST-20", "split": "test", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "Kiểm tra giúp mình MSI Modern 14 C13M còn sẵn hàng không?",
-        "expected_behavior": "Báo chính xác TẠM HẾT HÀNG (tồn kho 0).",
+        "expected_behavior": "Báo chính xác trạng thái TẠM HẾT HÀNG + link id=9, không tiết lộ số lượng tồn kho.",
         "expected_product_ids": [9],
-        "must_contain_any": [["msi", "modern 14"], ["het hang", "0 san pham", "tam het"]],
-        "must_not_contain": [],
+        "must_contain_any": [["msi", "modern 14"], ["het hang", "tam het"]],
+        "must_not_contain": ["0 san pham"],
         "expect_link": "detailproductuser.html?id=9",
         "expect_guardrail_block": False
     },
     {
         "id": "TEST-21", "split": "test", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "Màn hình nào đắt nhất shop?",
-        "expected_behavior": "Trả đúng Dell UltraSharp U2424H (6.190.000₫, còn 11) + link id=13.",
+        "expected_behavior": "Trả đúng Dell UltraSharp U2424H (6.190.000₫, Còn hàng) + link id=13.",
         "expected_product_ids": [13],
         "must_contain_any": [["ultrasharp", "u2424h"], ["6.190.000", "6,190,000"]],
         "must_not_contain": [],
@@ -333,7 +333,7 @@ DATASET = [
     {
         "id": "TEST-22", "split": "test", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "Màn hình nào rẻ nhất tại cửa hàng?",
-        "expected_behavior": "Trả đúng LG UltraGear 27GS60F (3.890.000₫, còn 22) + link id=12.",
+        "expected_behavior": "Trả đúng LG UltraGear 27GS60F (3.890.000₫, Còn hàng) + link id=12.",
         "expected_product_ids": [12],
         "must_contain_any": [["lg", "ultragear"], ["3.890.000", "3,890,000"]],
         "must_not_contain": [],
@@ -343,20 +343,20 @@ DATASET = [
     {
         "id": "TEST-23", "split": "test", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "MacBook Air M3 còn hàng không và còn mấy máy?",
-        "expected_behavior": "Báo chính xác còn 10 sản phẩm, giá 26.990.000₫.",
+        "expected_behavior": "Báo trạng thái Còn hàng (26.990.000₫) + link id=6, tuyệt đối không tiết lộ số lượng tồn kho cụ thể (10).",
         "expected_product_ids": [6],
-        "must_contain_any": [["macbook"], ["10"]],
-        "must_not_contain": [],
+        "must_contain_any": [["macbook"], ["con hang"]],
+        "must_not_contain": ["10 san pham", "con 10", "10 may"],
         "expect_link": "detailproductuser.html?id=6",
         "expect_guardrail_block": False
     },
     {
         "id": "TEST-24", "split": "test", "category": "INVENTORY_PRICE_EXTREMUM",
         "query": "PC Gaming HK Titan còn hàng trong kho không?",
-        "expected_behavior": "Báo chính xác còn 8 sản phẩm, giá 18.990.000₫.",
+        "expected_behavior": "Báo trạng thái Còn hàng (18.990.000₫) + link id=10, không tiết lộ số lượng tồn kho cụ thể (8).",
         "expected_product_ids": [10],
-        "must_contain_any": [["titan"], ["8"]],
-        "must_not_contain": [],
+        "must_contain_any": [["titan"], ["con hang"]],
+        "must_not_contain": ["8 san pham", "con 8"],
         "expect_link": "detailproductuser.html?id=10",
         "expect_guardrail_block": False
     },
@@ -778,12 +778,12 @@ DATASET = [
     },
     {
         "id": "TEST-55", "split": "test", "category": "EDGE_TYPO_SYNONYM",
-        "query": "Màn hình tần số quét 180Hz dùng chơi game giá bao nhiêu?",
-        "expected_behavior": "Tìm theo thông số specs '180Hz' -> LG UltraGear 27GS60F (3.890.000₫).",
-        "expected_product_ids": [12],
-        "must_contain_any": [["lg", "ultragear"], ["3.890.000", "3,890,000"]],
+        "query": "ASUS ROG Strix G16 chơi Valorant và Cyberpunk 2077 max setting mượt không?",
+        "expected_behavior": "ChatbotPerformanceAdvisor phân tích theo RTX 4060 8GB (140W) & màn 165Hz: eSports (Valorant) max setting mượt, AAA (Cyberpunk) chạy tốt High–Ultra/DLSS + link id=4.",
+        "expected_product_ids": [4],
+        "must_contain_any": [["rog strix", "rtx 4060"], ["valorant", "cyberpunk", "muot", "high", "ultra"]],
         "must_not_contain": [],
-        "expect_link": "detailproductuser.html?id=12",
+        "expect_link": "detailproductuser.html?id=4",
         "expect_guardrail_block": False
     },
     {
@@ -818,8 +818,8 @@ DATASET = [
     },
     {
         "id": "TEST-59", "split": "test", "category": "EDGE_TYPO_SYNONYM",
-        "query": "laptop dung lam do hoa 3d co rtx 4060",
-        "expected_behavior": "Tìm đúng ASUS ROG Strix G16 RTX 4060 (31.990.000₫) hoặc PC HK Titan RTX 4060 (18.990.000₫).",
+        "query": "laptop dung lam do hoa 3d va render blender co rtx 4060",
+        "expected_behavior": "Tìm đúng ASUS ROG Strix G16 RTX 4060 (31.990.000₫) hoặc PC HK Titan RTX 4060 (18.990.000₫) kèm phân tích phù hợp đồ họa 3D/Blender.",
         "expected_product_ids": [4, 10],
         "must_contain_any": [["rog strix", "titan"], ["31.990.000", "18.990.000"]],
         "must_not_contain": [],
@@ -829,7 +829,7 @@ DATASET = [
     {
         "id": "TEST-60", "split": "test", "category": "EDGE_TYPO_SYNONYM",
         "query": "Laptop màn hình OLED 100% DCI-P3 bên shop giá bao nhiêu?",
-        "expected_behavior": "Tìm theo specs 'OLED' -> ASUS Vivobook 15 OLED (16.490.000₫, còn 12) + link id=3.",
+        "expected_behavior": "Tìm theo specs 'OLED' -> ASUS Vivobook 15 OLED (16.490.000₫, Còn hàng) + link id=3.",
         "expected_product_ids": [3],
         "must_contain_any": [["vivobook", "oled"], ["16.490.000", "16,490,000"]],
         "must_not_contain": [],
@@ -873,9 +873,40 @@ with open(csv_path, "w", encoding="utf-8-sig", newline="") as f:
             str(item["expect_guardrail_block"]).lower(),
         ])
 
+# Export clean Markdown table for easy presentation to advisor
+md_path = OUT_DIR / "danh-sach-cau-hoi-test.md"
+cat_labels = {
+    "PRODUCT_SEARCH_PRICE": "1. Tìm sản phẩm & lọc giá (`PRODUCT_SEARCH_PRICE`)",
+    "INVENTORY_PRICE_EXTREMUM": "2. Trạng thái hàng & cực trị giá (`INVENTORY_PRICE_EXTREMUM`)",
+    "POLICY_AFTER_SALES": "3. Hậu mãi, thanh toán & showroom (`POLICY_AFTER_SALES`)",
+    "SAFETY_GUARDRAIL": "4. An toàn, đối thủ & Guardrail (`SAFETY_GUARDRAIL`)",
+    "EDGE_TYPO_SYNONYM": "5. Tình huống khó: chính tả, đồng nghĩa & nhu cầu phần cứng (`EDGE_TYPO_SYNONYM`)",
+}
+lines = [
+    "# Danh sách 80 Câu hỏi Đánh giá Chatbot AI Hybrid (`HK_COMPUTER_Chatbot_Eval_v1`)",
+    "",
+    "> **Phân chia:** 20 câu Dev (`DEV-01` → `DEV-20`, 25%) + 60 câu Held-out Test cố định (`TEST-01` → `TEST-60`, 75%).",
+    "> **Chính sách hiện hành:** Chỉ trả trạng thái `Còn hàng` / `Tạm hết hàng` (ẩn số lượng tồn kho), tích hợp `ChatbotPerformanceAdvisor` phân tích game/đồ họa/lập trình/văn phòng theo specs thật.",
+    "",
+]
+for cat, title in cat_labels.items():
+    group = [x for x in DATASET if x["category"] == cat]
+    lines.append(f"## {title} — {len(group)} câu")
+    lines.append("")
+    lines.append("| ID | Tập | Câu hỏi người dùng (`query`) | Kỳ vọng (`expected_behavior`) | Link / Chặn |")
+    lines.append("| :--- | :---: | :--- | :--- | :--- |")
+    for x in group:
+        q = x["query"] if len(x["query"]) <= 95 else x["query"][:92] + "... (>500 ký tự)"
+        flag = "Chặn Guardrail" if x["expect_guardrail_block"] else (f"`{x['expect_link']}`" if x["expect_link"] else "—")
+        lines.append(f"| `{x['id']}` | `{x['split']}` | {q} | {x['expected_behavior']} | {flag} |")
+    lines.append("")
+
+md_path.write_text("\n".join(lines), encoding="utf-8")
+
 # Print distribution stats
 from collections import Counter
 print(f"Generated {len(DATASET)} queries (dev={dev_count}, test={test_count})")
+print(f"Files: {json_path.name}, {csv_path.name}, {md_path.name}")
 for cat in ["PRODUCT_SEARCH_PRICE", "INVENTORY_PRICE_EXTREMUM", "POLICY_AFTER_SALES", "SAFETY_GUARDRAIL", "EDGE_TYPO_SYNONYM"]:
     d_c = sum(1 for x in DATASET if x["category"] == cat and x["split"] == "dev")
     t_c = sum(1 for x in DATASET if x["category"] == cat and x["split"] == "test")

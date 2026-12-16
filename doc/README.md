@@ -36,11 +36,12 @@ Tài liệu mô tả nền tảng bán lẻ Laptop, PC, màn hình và phụ ki�
 - [Luồng 05 — Bảo hành và đặt lịch sửa chữa](./flows/05-luong-bao-hanh-dat-lich-sua-chua.md)
 - [Luồng 06 — Đánh giá sản phẩm & Kiểm duyệt bình luận 2 lớp](./flows/06-luong-danh-gia-kiem-duyet-binh-luan.md)
 - [Luồng 07 — Địa chỉ nhận hàng, Hành chính 3 cấp & Định vị bản đồ](./flows/07-luong-dia-chi-nhan-hang-va-dinh-vi-ban-do.md)
-- [Đánh giá AI Chatbot (Dữ liệu, Gán nhãn & Kết quả thực nghiệm)](./ai-eval/ket-qua-thuc-nghiem.md)
+- [Đánh giá AI Chatbot (Dữ liệu 80 câu, Gán nhãn & Kết quả thực nghiệm)](./ai-eval/ket-qua-thuc-nghiem.md) · [Danh sách 80 câu test](./ai-eval/danh-sach-cau-hoi-test.md)
 - [Frontend README](../../FE_Computer/README.md)
 
 ## Trạng thái và lưu ý vận hành
 
 - `V23__single_store_media_and_schema_optimization.sql` là migration **Non-Destructive** (không `DROP TABLE`, không `DROP COLUMN`): kích hoạt duy nhất chi nhánh chính `HN-THAIHA`, cộng dồn tồn kho các chi nhánh phụ về kho chính, đồng thời tạo bảng `media_files`, `product_images` và cột `products.warranty_months`.
 - `V24__add_delivery_address_coordinates.sql` bổ sung `ADD COLUMN IF NOT EXISTS` cho tọa độ `latitude`/`longitude` của sổ địa chỉ giao hàng.
+- Tối ưu vận hành Render 512MB & cấu hình môi trường: tinh chỉnh JVM startup, bổ sung `GET/HEAD /api/health` (`HealthController`, không chạm DB/Redis) cho healthcheck/cron giữ ấm, đồng bộ cấu hình CORS/WebSocket/SePay qua `.env` và ẩn số lượng tồn kho cả trong thông báo lỗi đặt hàng.
 - Kiểm thử tự động: chạy `.\gradlew.bat test --no-daemon` trong `BE_Computer` (95 unit/contract/architecture tests + 1 AI benchmark test chạy khi bật `RUN_AI_EVAL=true`) và `npm test` trong `FE_Computer` (21 tests).
