@@ -221,8 +221,9 @@ public class AccountServiceImpl implements AccountService {
         }
 
         RefreshToken refreshToken = refreshTokenService.createRefreshToken(account.getId());
+        String accessToken = jwtService.generateToken(account);
         log.debug("Account login success: accountId={}", account.getId());
-        return new AuthSessionResult(accountMapper.toResponse(account), refreshToken.getToken());
+        return new AuthSessionResult(accountMapper.toResponse(account), refreshToken.getToken(), accessToken);
     }
 
     @Override
@@ -263,8 +264,9 @@ public class AccountServiceImpl implements AccountService {
         Account account = accountRepository.findBygmail(gmail)
                 .orElseThrow(() -> new BusinessException("Tài khoản không tồn tại"));
         RefreshToken refreshToken = refreshTokenService.createRefreshToken(account.getId());
+        String accessToken = jwtService.generateToken(account);
         log.debug("OTP verification success: accountId={}", account.getId());
-        return new AuthSessionResult(accountMapper.toResponse(account), refreshToken.getToken());
+        return new AuthSessionResult(accountMapper.toResponse(account), refreshToken.getToken(), accessToken);
     }
 
     @Override

@@ -94,7 +94,7 @@ public class AccountController extends BaseController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<AccountResponse>> login(
+    public ResponseEntity<ApiResponse<Map<String, Object>>> login(
             @RequestBody LoginRequest loginRequest,
             HttpServletRequest request,
             HttpServletResponse response
@@ -102,7 +102,16 @@ public class AccountController extends BaseController {
         AuthSessionResult session = accountService.authenticateAndCreateSession(loginRequest);
         ResponseCookie cookie = buildRefreshCookie(session.refreshToken(), REFRESH_COOKIE_MAX_AGE, request);
         response.addHeader("Set-Cookie", cookie.toString());
-        return ResponseEntity.ok(ApiResponse.successData("Đăng nhập thành công", session.account()));
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("id", session.account().id());
+        payload.put("accountname", session.account().accountname());
+        payload.put("gmail", session.account().gmail());
+        payload.put("role", session.account().role());
+        payload.put("enabled", session.account().enabled());
+        if (session.accessToken() != null && !session.accessToken().isBlank()) {
+            payload.put("accessToken", session.accessToken());
+        }
+        return ResponseEntity.ok(ApiResponse.successData("Đăng nhập thành công", payload));
     }
 
     @PostMapping("/refresh-token")

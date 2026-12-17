@@ -97,6 +97,36 @@ class AuthPortalAndOrderEmailTest {
     }
 
     @Test
+    void loginSessionIncludesDirectAccessTokenForCookieRestrictedBrowsers() {
+        AccountServiceImpl accountService = new AccountServiceImpl(
+                accountRepository, accountMapper, passwordEncoder, emailVerificationService,
+                refreshTokenService, jwtService, rateLimiterService, authenticationManager
+        );
+        when(rateLimiterService.allowRequest(anyString(), anyInt(), any(Duration.class))).thenReturn(true);
+
+        Account admin = new Account();
+        admin.setId(1L);
+        admin.setGmail("admin@hk.vn");
+        admin.setAccountname("Admin");
+        admin.setRole("ADMIN");
+        admin.setEnabled(true);
+
+        when(authenticationManager.authenticate(any()))
+                .thenReturn(new UsernamePasswordAuthenticationToken(admin, null, admin.getAuthorities()));
+        com.example.MyProject.AUTH.entity.RefreshToken rt = new com.example.MyProject.AUTH.entity.RefreshToken();
+        rt.setToken("rt-123");
+        when(refreshTokenService.createRefreshToken(1L)).thenReturn(rt);
+        when(jwtService.generateToken(admin)).thenReturn("jwt-direct-123");
+        when(accountMapper.toResponse(admin))
+                .thenReturn(new com.example.MyProject.AUTH.dto.auth.response.AccountResponse(1L, "Admin", "admin@hk.vn", "ADMIN", true));
+
+        var session = accountService.authenticateAndCreateSession(new LoginRequest("admin@hk.vn", "secret", ""));
+        assertThat(session.accessToken()).isEqualTo("jwt-direct-123");
+        assertThat(session.refreshToken()).isEqualTo("rt-123");
+        assertThat(session.account().role()).isEqualTo("ADMIN");
+    }
+
+    @Test
     void orderNotificationSendsCreatedAndPaidEmailsWithFullSerialRange() {
         OrderNotificationService notificationService = new OrderNotificationService(ordersRepository, brevoEmailClient);
         when(brevoEmailClient.isConfigured()).thenReturn(true);

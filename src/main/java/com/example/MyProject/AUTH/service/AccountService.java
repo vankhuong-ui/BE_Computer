@@ -11,7 +11,11 @@ import java.util.Map;
 
 public interface AccountService {
 
-    record AuthSessionResult(AccountResponse account, String refreshToken) {}
+    record AuthSessionResult(AccountResponse account, String refreshToken, String accessToken) {
+        public AuthSessionResult(AccountResponse account, String refreshToken) {
+            this(account, refreshToken, null);
+        }
+    }
 
     void create(AccountRequest rq);
     void changeAccountStatus(Long id, Boolean enable);
