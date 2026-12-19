@@ -5,12 +5,15 @@ import com.example.MyProject.PRODUCT.dto.categories.CategoriesResponse;
 import com.example.MyProject.PRODUCT.entity.Categories;
 import com.example.MyProject.PRODUCT.mapper.CategoriesMapper;
 import com.example.MyProject.PRODUCT.repository.CategoriesRepository;
+import com.example.MyProject.PRODUCT.repository.ProductRepository;
 import com.example.MyProject.PRODUCT.service.CatalogReadCache;
 import com.example.MyProject.PRODUCT.service.CategoriesService;
 import com.example.MyProject.common.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +24,7 @@ public class CategoriesServiceImpl implements CategoriesService {
 
     private final CategoriesRepository categoriesRepository;
     private final CategoriesMapper categoriesMapper;
+    private final ProductRepository productRepository;
     @Autowired(required = false)
     private CatalogReadCache catalogReadCache;
 
@@ -66,8 +70,21 @@ public class CategoriesServiceImpl implements CategoriesService {
     }
 
     @Override
+    @Transactional
     public void deleteCategories(Long id) {
-        categoriesRepository.deleteById(id);
+        Categories category = categoriesRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("Danh mục không tồn tại hoặc đã bị xóa"));
+        long productCount = productRepository.countByCategories_Id(id);
+        if (productCount > 0) {
+            throw new BusinessException("Danh mục \"" + category.getNameCategories() + "\" đang có " + productCount
+                    + " sản phẩm, hãy chuyển hoặc xóa các sản phẩm đó trước khi xóa danh mục.");
+        }
+        try {
+            categoriesRepository.delete(category);
+            categoriesRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessException("Không thể xóa danh mục vì vẫn còn dữ liệu liên quan.");
+        }
         evictCache();
     }
 

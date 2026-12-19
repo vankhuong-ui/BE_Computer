@@ -16,6 +16,11 @@ import java.util.Optional;
 @Repository
 public interface ProductRepository extends JpaRepository<Products, Long> {
 
+    long countByBrands_Id(Long brandId);
+
+    long countByCategories_Id(Long categoryId);
+
+
     @Override
     @EntityGraph(attributePaths = {"brands", "categories"})
     Page<Products> findAll(Pageable pageable);
