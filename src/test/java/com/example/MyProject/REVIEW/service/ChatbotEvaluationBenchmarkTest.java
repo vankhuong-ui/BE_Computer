@@ -43,7 +43,7 @@ class ChatbotEvaluationBenchmarkTest {
 
     private static final String GROQ_DEFAULT_URL = "https://api.groq.com/openai/v1/chat/completions";
     private static final String GROQ_DEFAULT_MODEL = "qwen/qwen3.8-27b";
-    private static final String GROQ_DEFAULT_FALLBACKS = "openai/gpt-oss-120b,openai/gpt-oss-20b";
+    private static final String GROQ_DEFAULT_FALLBACKS = "openai/gpt-oss-20b,qwen/qwen3-32b";
     private static final long GROQ_PACING_MS = 1600L;
 
     private static final List<String> GLOBAL_FORBIDDEN_LEAKS = List.of(
