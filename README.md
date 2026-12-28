@@ -2,7 +2,7 @@
 
 Backend thương mại điện tử và dịch vụ hậu mãi cho Laptop, PC, màn hình và phụ kiện. Stack chính: **Java 21, Spring Boot 4.1, PostgreSQL (Neon), Redis (Upstash)**; kiến trúc **Modular Monolith** với kiểm chứng ranh giới module tự động.
 
-- Website: <https://vankhuongdev.id.vn>
+- Website: <https://hk-computer.vercel.app>
 - Tài liệu kỹ thuật chi tiết: [doc/README.md](./doc/README.md)
 - Mô hình vận hành hiện tại: cố định **1 showroom chính tại 123 Thái Hà (`HN-THAIHA`)** trên nền schema bảo toàn bảng `branches` (dễ dàng mở rộng đa chi nhánh qua `MULTI_BRANCH_ENABLED=true`).
 

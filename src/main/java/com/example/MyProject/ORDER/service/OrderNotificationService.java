@@ -28,8 +28,8 @@ public class OrderNotificationService {
     @Value("${orders.notification.email-enabled:true}")
     private boolean emailEnabled = true;
 
-    @Value("${app.frontend-url:https://vankhuongdev.id.vn}")
-    private String frontendUrl = "https://vankhuongdev.id.vn";
+    @Value("${app.frontend-url:https://hk-computer.vercel.app}")
+    private String frontendUrl = "https://hk-computer.vercel.app";
 
     @Async
     public void sendOrderCreatedEmailAsync(Long orderId) {

@@ -31,7 +31,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
     private final RefreshTokenService refreshTokenService;
     private final JwtService jwtService;
 
-    @Value("${app.frontend-url:https://vankhuongdev.id.vn}")
+    @Value("${app.frontend-url:https://hk-computer.vercel.app}")
     private String frontendUrl;
 
     @Override

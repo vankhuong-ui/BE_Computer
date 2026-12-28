@@ -49,7 +49,7 @@ public class SecurityConfig {
 
     private final CustomAccessDeniedHandler customAccessDeniedHandler;
 
-    @Value("${app.cors.allowed-origins:http://localhost:5500,http://127.0.0.1:5500,http://localhost:5173,http://127.0.0.1:5173,https://hoang89computer.vercel.app,https://vankhuongdev.id.vn,https://www.vankhuongdev.id.vn}")
+    @Value("${app.cors.allowed-origins:http://localhost:5500,http://127.0.0.1:5500,http://localhost:5173,http://127.0.0.1:5173,https://hk-computer.vercel.app}")
     private String allowedOriginsRaw;
 
     /**
