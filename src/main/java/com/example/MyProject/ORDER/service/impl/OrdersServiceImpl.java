@@ -324,7 +324,7 @@ public class OrdersServiceImpl implements OrdersService {
             throw new BusinessException("Trạng thái đơn hàng không hợp lệ");
         }
 
-        Orders orders = ordersRepository.findByIdWithDetails(id)
+        Orders orders = ordersRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy đơn hàng #" + id));
 
         String currentStatus = orders.getStatus();
@@ -388,7 +388,8 @@ public class OrdersServiceImpl implements OrdersService {
     @Override
     public void cancelledOrder(Long id) {
         Account account = getCurrentAccount();
-        Orders orders = requireOwnedOrderWithDetails(id, account.getId());
+        Orders orders = ordersRepository.findByIdAndAccountIdForUpdate(id, account.getId())
+                .orElseThrow(() -> new BusinessException("Không tìm thấy đơn hàng"));
 
         if (!"UNPAID".equals(orders.getStatus())) {
             throw new BusinessException("Đơn hàng này không thể hủy ở trạng thái hiện tại");

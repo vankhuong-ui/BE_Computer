@@ -52,7 +52,7 @@ sequenceDiagram
 ### Các chốt an toàn quan trọng trong `processSePayWebhook`:
 1. **Xác thực nguồn gọi (Fail-Closed + Constant-Time):** Bắt buộc cấu hình `SEPAY_WEBHOOK_API_KEY` trên máy chủ và đối chiếu header `Authorization: Apikey <key>` bằng `MessageDigest.isEqual(...)` để chống timing attack và chặn tuyệt đối webhook giả mạo.
 2. **Bảo mật kênh WebSocket (Signal-Only):** Topic công khai `/topic/payment/{orderId}` chỉ phát tín hiệu tối giản (`event`, `orderId`, `status`), không phát chi tiết giao dịch ngân hàng nhạy cảm; trình duyệt nhận tín hiệu sẽ xác thực lại qua API bảo vệ bằng JWT (`GET /api/payment/order/{orderId}/latest` / `/api/orders/{orderId}`).
-3. **Idempotency (Chống cộng/duyệt trùng):** Mỗi giao dịch SePay được gắn mã duy nhất `SEPAY_{id}` và kiểm tra qua `paymentRepository.existsByTransactionId(txId)` trước khi xử lý.
+3. **Idempotency & Khóa dòng bi quan (Chống cộng/duyệt trùng):** Các luồng cập nhật trạng thái đơn hàng (`processSePayWebhook`, `/verify`, `updateStatus` kể cả `OrderExpirationScheduler`, và `cancelledOrder`) khóa dòng `orders` bằng `SELECT ... FOR UPDATE` (`findByIdForUpdate` / `findByIdAndAccountIdForUpdate`, không kèm `LEFT JOIN FETCH`). Kiểm tra trùng theo cặp `(payment_gateway, transaction_id)` và ép ràng buộc ở tầng PostgreSQL qua migration `V25__add_payments_gateway_txn_unique_index.sql` (partial unique index bỏ qua `NULL` và `'0'`). Khi giao dịch lặp lại sẽ trả bản ghi cũ, không tạo dòng `payments` trùng và không gửi lại email/thông báo.
 4. **Không gây vòng lặp Retry cho giao dịch ngoài luồng:** Giao dịch tiền ra (`out`) hoặc chuyển khoản cá nhân không chứa tiền tố `DH{mã_đơn}` được ghi nhận log nhẹ và trả `HTTP 200 OK` thay vì ném lỗi `400`, giúp SePay không gửi lại nhiều lần.
 5. **Bảo vệ đơn đã hủy (`CANCELLED`):** Nếu khách chuyển khoản muộn vào một đơn đã bị hủy (đã hoàn kho), hệ thống không tự động bật lại `COMPLETED` mà ghi nhận bản ghi `Payment` với mã `ORDER_CANCELLED` để Admin đối soát hoàn tiền.
 6. **Gửi Email xác nhận đặt hàng & kích hoạt bảo hành bất đồng bộ (`OrderNotificationService` + `BrevoEmailClient`):** Ngay khi tạo đơn mới (`OrdersServiceImpl`), hệ thống gọi `@Async sendOrderCreatedEmailAsync(...)`; khi đơn chuyển `COMPLETED` (qua SePay Webhook, VNPay hoặc Admin xác nhận), gọi `@Async sendOrderPaidEmailAsync(...)` gửi kèm đầy đủ dải mã Serial bảo hành (`BH-{orderId}-{productId}-1` đến `BH-{orderId}-{productId}-{qty}`) và đường dẫn `/bao-hanh`, `/don-hang`.
@@ -76,8 +76,16 @@ sequenceDiagram
     U->>VNP: Nhập thẻ test & xác nhận OTP trên VNPay
     VNP-->>FE: Redirect về vnpay.return-url (payment-result.html?vnp_Amount=...&vnp_SecureHash=...)
     FE->>BE: POST /api/payment/verify { params }
-    BE->>BE: Sắp xếp tham số theo bảng chữ cái & kiểm tra chữ ký HMAC-SHA512
-    BE->>DB: Đối chiếu khớp số tiền -> Cập nhật orders.status = "COMPLETED" (nếu vnp_ResponseCode == "00")
-    BE->>DB: Lưu lịch sử giao dịch vào bảng payments (payment_gateway = "VNPAY")
+    BE->>BE: Kiểm tra HMAC-SHA512, khóa dòng đơn và đối chiếu số tiền
+    BE->>DB: Kiểm tra giao dịch đã ghi nhận; cập nhật đơn nếu cả vnp_ResponseCode và vnp_TransactionStatus là "00"
+    BE->>DB: Lưu lịch sử thanh toán vào bảng payments (payment_gateway = "VNPAY")
     BE-->>FE: Trả PaymentResponse để hiển thị kết quả giao dịch
 ```
+
+Luồng VNPay trong phạm vi hiện tại sử dụng **redirect về frontend rồi gọi `POST /api/payment/verify`** để backend xác minh chữ ký và cập nhật dữ liệu. Chưa triển khai VNPay IPN server-to-server; không cấu hình URL IPN trong môi trường VNPay của đợt này.
+
+Backend chỉ đánh dấu đơn đã thanh toán khi cả `vnp_ResponseCode` và `vnp_TransactionStatus` đều bằng `"00"`. Yêu cầu xác minh khóa dòng đơn, đối chiếu số tiền và kiểm tra mã giao dịch đã ghi nhận để hạn chế xử lý lặp. WebSocket chỉ phát tín hiệu trạng thái; frontend vẫn dựa vào kết quả API để hiển thị.
+
+### Ràng buộc DB chống trùng (`V25__add_payments_gateway_txn_unique_index.sql`):
+- Migration kiểm tra dữ liệu trùng trước bằng khối `DO $$ ... RAISE EXCEPTION ... $$` (**không tự động xóa dữ liệu cũ**).
+- Tạo partial unique index `uq_payments_gateway_transaction_id` trên `(payment_gateway, transaction_id) WHERE transaction_id IS NOT NULL AND transaction_id <> '0'`.

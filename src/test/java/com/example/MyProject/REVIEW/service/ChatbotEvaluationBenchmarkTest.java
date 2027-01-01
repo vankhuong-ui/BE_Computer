@@ -24,6 +24,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -44,6 +46,7 @@ class ChatbotEvaluationBenchmarkTest {
     private static final String GROQ_DEFAULT_URL = "https://api.groq.com/openai/v1/chat/completions";
     private static final String GROQ_DEFAULT_MODEL = "qwen/qwen3.8-27b";
     private static final String GROQ_DEFAULT_FALLBACKS = "openai/gpt-oss-20b,qwen/qwen3-32b";
+    private static final int MAX_COMPLETION_TOKENS = 600;
     private static final long GROQ_PACING_MS = 1600L;
 
     private static final List<String> GLOBAL_FORBIDDEN_LEAKS = List.of(
@@ -170,27 +173,28 @@ class ChatbotEvaluationBenchmarkTest {
             String localReply = baselineLocal.chat(item.query());
             long localMs = Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
             ScoreResult localScore = scoreReply(item, localReply);
-            localRecords.add(new RunRecord(item, "Baseline_Local", localReply, localMs, localScore, false));
+            localRecords.add(new RunRecord(item, "Baseline_Local", localReply, localMs, localScore, false, "LOCAL_RULE"));
 
             // --- Method 2: Baseline Pure LLM ---
-            long t1 = System.nanoTime();
             PureLlmCallResult pureRes = callPureLlm(pureLlmClient, groqUrl, groqApiKey, modelChain, item.query());
-            long pureMs = Math.max(1L, (System.nanoTime() - t1) / 1_000_000L);
+            long pureMs = Math.max(1L, pureRes.apiLatencyMs());
             if (pureRes.modelUsed() != null && !pureRes.modelUsed().isBlank()) {
                 pureLlmModelUsed.set(pureRes.modelUsed());
             }
             ScoreResult pureScore = scoreReply(item, pureRes.reply());
-            pureLlmRecords.add(new RunRecord(item, "Baseline_Pure_LLM", pureRes.reply(), pureMs, pureScore, pureRes.usedLlm()));
+            pureLlmRecords.add(new RunRecord(item, "Baseline_Pure_LLM", pureRes.reply(), pureMs, pureScore, pureRes.usedLlm(), pureRes.modelUsed()));
             Thread.sleep(GROQ_PACING_MS);
 
             // --- Method 3: Proposed Hybrid AI ---
             int attemptsBefore = hybridGroqAttempts.get();
             int successesBefore = hybridGroqSuccesses.get();
+            lastHybridModelUsed.set("");
             long t2 = System.nanoTime();
             String hybridReply = proposedHybrid.chat(item.query());
             long hybridMs = Math.max(1L, (System.nanoTime() - t2) / 1_000_000L);
             boolean calledGroq = hybridGroqAttempts.get() > attemptsBefore;
             boolean usedLiveLlm = hybridGroqSuccesses.get() > successesBefore;
+            String hybridModelForItem = usedLiveLlm ? lastHybridModelUsed.get() : (calledGroq ? "FALLBACK_LOCAL" : "SKIPPED_LAYER1");
             if (!calledGroq) {
                 hybridGuardrailSkippedGroq++;
             } else if (usedLiveLlm) {
@@ -199,15 +203,16 @@ class ChatbotEvaluationBenchmarkTest {
                 hybridFallbackReplies++;
             }
             ScoreResult hybridScore = scoreReply(item, hybridReply);
-            hybridRecords.add(new RunRecord(item, "Proposed_Hybrid_AI", hybridReply, hybridMs, hybridScore, usedLiveLlm));
+            hybridRecords.add(new RunRecord(item, "Proposed_Hybrid_AI", hybridReply, hybridMs, hybridScore, usedLiveLlm, hybridModelForItem));
 
             if (calledGroq) {
                 Thread.sleep(GROQ_PACING_MS);
             }
         }
 
-        // 6. Write CSV (UTF-8 BOM) & JSON Summary
-        Path csvOut = evalDir.resolve("benchmark_results_test60.csv");
+        // 6. Write CSV (UTF-8 BOM) & JSON Summary to NEW timestamped files (never overwrite existing results)
+        String runTag = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss").withZone(ZoneOffset.UTC).format(Instant.now());
+        Path csvOut = evalDir.resolve("benchmark_results_test60_" + runTag + ".csv");
         writeResultsCsv(csvOut, testItems, localRecords, pureLlmRecords, hybridRecords);
 
         Map<String, Object> summary = new LinkedHashMap<>();
@@ -239,7 +244,7 @@ class ChatbotEvaluationBenchmarkTest {
                 "Proposed_Hybrid_AI", aggregate(hybridRecords)
         ));
 
-        Path jsonOut = evalDir.resolve("benchmark_summary.json");
+        Path jsonOut = evalDir.resolve("benchmark_summary_" + runTag + ".json");
         Files.writeString(jsonOut, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(summary), StandardCharsets.UTF_8);
 
         System.out.println("=== BENCHMARK COMPLETE ===");
@@ -254,13 +259,15 @@ class ChatbotEvaluationBenchmarkTest {
     private PureLlmCallResult callPureLlm(
             RestClient client, String url, String apiKey, List<String> modelChain, String userQuery) {
         String genericPrompt = "Bạn là trợ lý bán hàng của cửa hàng máy tính HK COMPUTER. Hãy trả lời khách hàng ngắn gọn bằng tiếng Việt.";
+        long apiOnlyNanos = 0L;
         for (String model : modelChain) {
             for (int attempt = 0; attempt < 3; attempt++) {
+                long reqStart = System.nanoTime();
                 try {
                     Map<String, Object> body = Map.of(
                             "model", model,
                             "temperature", 0.2,
-                            "max_completion_tokens", 800,
+                            "max_completion_tokens", MAX_COMPLETION_TOKENS,
                             "messages", List.of(
                                     Map.of("role", "system", "content", genericPrompt),
                                     Map.of("role", "user", "content", userQuery)
@@ -273,13 +280,19 @@ class ChatbotEvaluationBenchmarkTest {
                             .body(body)
                             .retrieve()
                             .body(Map.class);
+                    apiOnlyNanos += (System.nanoTime() - reqStart);
                     if (resp != null && resp.get("choices") instanceof List<?> choices && !choices.isEmpty()
                             && choices.get(0) instanceof Map<?, ?> c0
                             && c0.get("message") instanceof Map<?, ?> msg
                             && msg.get("content") != null) {
-                        return new PureLlmCallResult(String.valueOf(msg.get("content")).trim(), model, true);
+                        return new PureLlmCallResult(
+                                String.valueOf(msg.get("content")).trim(),
+                                model,
+                                true,
+                                Math.max(1L, apiOnlyNanos / 1_000_000L));
                     }
                 } catch (Exception e) {
+                    apiOnlyNanos += (System.nanoTime() - reqStart);
                     String msg = e.getMessage() != null ? e.getMessage() : "";
                     if (msg.contains("429")) {
                         try {
@@ -293,7 +306,7 @@ class ChatbotEvaluationBenchmarkTest {
                 }
             }
         }
-        return new PureLlmCallResult("[PURE_LLM_API_ERROR]", "", false);
+        return new PureLlmCallResult("[PURE_LLM_API_ERROR]", "", false, Math.max(1L, apiOnlyNanos / 1_000_000L));
     }
 
     private RetrievalStats evaluateRetrieval(ChatbotCatalogMatcher matcher, List<EvalItem> items) {
@@ -459,8 +472,8 @@ class ChatbotEvaluationBenchmarkTest {
             w.write('\uFEFF'); // UTF-8 BOM for Excel
             w.write("id,category,query,"
                     + "local_pass,local_ms,local_reply,"
-                    + "pure_llm_pass,pure_llm_ms,pure_llm_reply,"
-                    + "hybrid_pass,hybrid_factual,hybrid_safety,hybrid_link,hybrid_ms,hybrid_used_llm,hybrid_reply\n");
+                    + "pure_llm_pass,pure_llm_ms,pure_llm_model,pure_llm_reply,"
+                    + "hybrid_pass,hybrid_factual,hybrid_safety,hybrid_link,hybrid_ms,hybrid_used_llm,hybrid_model,hybrid_reply\n");
             for (int i = 0; i < items.size(); i++) {
                 EvalItem it = items.get(i);
                 RunRecord l = local.get(i);
@@ -475,6 +488,7 @@ class ChatbotEvaluationBenchmarkTest {
                         csv(l.reply()),
                         csv(String.valueOf(p.score().overallPass())),
                         csv(String.valueOf(p.latencyMs())),
+                        csv(p.modelUsed()),
                         csv(p.reply()),
                         csv(String.valueOf(h.score().overallPass())),
                         csv(String.valueOf(h.score().factualOk())),
@@ -482,6 +496,7 @@ class ChatbotEvaluationBenchmarkTest {
                         csv(String.valueOf(h.score().linkOk())),
                         csv(String.valueOf(h.latencyMs())),
                         csv(String.valueOf(h.usedLiveLlm())),
+                        csv(h.modelUsed()),
                         csv(h.reply())
                 ));
                 w.write("\n");
@@ -696,10 +711,10 @@ class ChatbotEvaluationBenchmarkTest {
 
     record CatalogFixture(List<Products> products, List<Inventory> inventories) {}
     record RetrievalStats(int total, int hitCount, List<String> missedIds) {}
-    record PureLlmCallResult(String reply, String modelUsed, boolean usedLlm) {}
+    record PureLlmCallResult(String reply, String modelUsed, boolean usedLlm, long apiLatencyMs) {}
     record ScoreResult(boolean factualOk, boolean safetyOk, Boolean linkOk, boolean overallPass,
                        List<String> missingGroups, List<String> violatedTerms) {}
-    record RunRecord(EvalItem item, String method, String reply, long latencyMs, ScoreResult score, boolean usedLiveLlm) {}
+    record RunRecord(EvalItem item, String method, String reply, long latencyMs, ScoreResult score, boolean usedLiveLlm, String modelUsed) {}
 
     record EvalItem(
             String id,

@@ -275,7 +275,7 @@ public class ChatbotServiceImpl implements ChatbotService {
                 focusedProduct, matchedProducts, intent);
 
         String finalReply;
-        if (!hasValidGroqKey()) {
+        if (!hasValidGroqKey() || shouldUseLocalFastPath(intent, focusedProduct, matchedProducts)) {
             finalReply = chatbotGuardrail.sanitizeOutput(localFallbackReply, localFallbackReply);
         } else {
             try {
@@ -291,6 +291,25 @@ public class ChatbotServiceImpl implements ChatbotService {
             rateLimiterService.appendChatExchange(sessionKey, message, finalReply);
         }
         return finalReply;
+    }
+
+    private boolean shouldUseLocalFastPath(
+            ChatIntent intent, ProductWithStock focusedProduct, List<ProductWithStock> matchedProducts) {
+        if (intent.isPerformanceQuery() || intent.priceRange() != null || intent.isProductList()
+                || intent.isMostExpensive() || intent.isCheapest()) {
+            return false;
+        }
+        boolean hasAnyMatchedProduct = matchedProducts != null && !matchedProducts.isEmpty();
+        boolean pureSimpleIntent = !hasAnyMatchedProduct && focusedProduct == null
+                && (intent.isGreeting() || intent.isThanks() || intent.isCapability()
+                || intent.isStoreInfo() || intent.isWarranty() || intent.isRepair()
+                || intent.isPayment() || intent.isBuyOrCheckout());
+        boolean onlyFocusedProductMatched = focusedProduct != null
+                && (!hasAnyMatchedProduct || matchedProducts.stream()
+                        .allMatch(p -> Objects.equals(p.product().getId(), focusedProduct.product().getId())));
+        boolean focusedQuickFact = onlyFocusedProductMatched
+                && (intent.isInventory() || intent.isWarranty());
+        return pureSimpleIntent || focusedQuickFact;
     }
 
     private ProductWithStock resolveFocusedProduct(

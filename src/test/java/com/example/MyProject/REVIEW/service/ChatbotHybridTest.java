@@ -276,18 +276,22 @@ class ChatbotHybridTest {
     void groqContextIncludesAuthoritativeShowroomAddressHoursAndHotline() {
         ReflectionTestUtils.setField(chatbotService, "groqApiKey", "gsk_test_123");
 
+        Products laptop = createProduct(5L, "Laptop Asus Vivobook 15", "Asus", "Laptop",
+                new BigDecimal("15990000"), "Core i5 / 16GB", "Laptop văn phòng");
+        when(productService.findAllCatalogProductsWithBrandAndCategory()).thenReturn(List.of(laptop));
+        when(inventoryService.findInventoriesByProductIds(anyList())).thenReturn(List.of(createInventory(laptop, 4)));
+
         mockServer.expect(requestTo(GROQ_URL))
                 .andExpect(content().string(containsString("123 Thái Hà, P. Trung Liệt, Q. Đống Đa, Hà Nội")))
                 .andExpect(content().string(containsString("1800 6889")))
                 .andExpect(content().string(containsString("08:00 - 21:00 (Tất cả các ngày trong tuần)")))
                 .andRespond(withSuccess(
-                        "{\"choices\":[{\"message\":{\"content\":\"Showroom ở 123 Thái Hà, hotline 1800 6889, mở cửa 08:00 - 21:00 ạ.\"}}]}",
+                        "{\"choices\":[{\"message\":{\"content\":\"Showroom ở 123 Thái Hà, hotline 1800 6889, có Laptop Asus Vivobook 15 ạ.\"}}]}",
                         MediaType.APPLICATION_JSON));
 
-        String reply = chatbotService.chat("Shop mở cửa mấy giờ và liên hệ số nào?");
+        String reply = chatbotService.chat("Tư vấn giúp mình laptop Asus Vivobook và cho biết giờ mở cửa");
 
         assertThat(reply).contains("1800 6889");
-        verify(productService, never()).findAllCatalogProductsWithBrandAndCategory();
         mockServer.verify();
     }
 
@@ -332,19 +336,39 @@ class ChatbotHybridTest {
                 .andExpect(jsonPath("$.messages[2].role").value("assistant"))
                 .andExpect(jsonPath("$.messages[2].content").value("Mình sẽ kiểm tra giúp bạn."))
                 .andExpect(jsonPath("$.messages[3].role").value("user"))
-                .andExpect(jsonPath("$.messages[3].content").value("Xin chào shop"))
+                .andExpect(jsonPath("$.messages[3].content").value("Tư vấn máy dưới 15 triệu"))
                 .andExpect(content().string(not(containsString("NGỮ CẢNH HỘI THOẠI GẦN ĐÂY"))))
                 .andRespond(withSuccess(
-                        "{\"choices\":[{\"message\":{\"content\":\"Chào bạn! Mình có thể hỗ trợ tìm sản phẩm.\"}}]}",
+                        "{\"choices\":[{\"message\":{\"content\":\"Mình có thể gợi ý vài mẫu laptop dưới 15 triệu phù hợp nhé.\"}}]}",
                         MediaType.APPLICATION_JSON));
 
-        String reply = chatbotService.chat("Xin chào shop", "session_123");
+        String reply = chatbotService.chat("Tư vấn máy dưới 15 triệu", "session_123");
 
-        assertThat(reply).contains("Chào bạn");
+        assertThat(reply).contains("15 triệu");
         verify(rateLimiterService).appendChatExchange(
                 "session_123",
-                "Xin chào shop",
-                "Chào bạn! Mình có thể hỗ trợ tìm sản phẩm.");
+                "Tư vấn máy dưới 15 triệu",
+                "Mình có thể gợi ý vài mẫu laptop dưới 15 triệu phù hợp nhé.");
+        mockServer.verify();
+    }
+
+    @Test
+    void basicQuickPromptsAnswerLocallyWithoutCallingGroq() {
+        ReflectionTestUtils.setField(chatbotService, "groqApiKey", "gsk_test_123");
+        Products laptop = createProduct(12L, "Laptop Asus Vivobook 15", "Asus", "Laptop",
+                new BigDecimal("14990000"), "Core i5-13500H | 16GB RAM | 512GB SSD", "Văn phòng");
+        laptop.setWarrantyMonths(24);
+        when(productService.requireProductById(12L)).thenReturn(laptop);
+        when(inventoryService.findInventoriesByProductIds(anyList())).thenReturn(List.of(createInventory(laptop, 5)));
+
+        assertThat(chatbotService.chat("Xin chào shop")).contains("Chào bạn");
+        assertThat(chatbotService.chat("Chính sách bảo hành")).contains("12–36 tháng");
+        assertThat(chatbotService.chat("Đặt lịch sửa máy")).contains("index.html#repair-center");
+        assertThat(chatbotService.chat("Địa chỉ showroom ở đâu?")).contains("123 Thái Hà");
+        assertThat(chatbotService.chat("Máy này còn hàng không?", "sess-fast", 12L)).contains("Còn hàng");
+        assertThat(chatbotService.chat("Bảo hành máy này bao lâu?", "sess-fast", 12L)).contains("24 tháng");
+
+        // Zero Groq HTTP calls were made for any basic quick prompt
         mockServer.verify();
     }
 

@@ -20,4 +20,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     // Kiểm tra giao dịch đã xử lý chưa (Idempotency cho Webhook SePay)
     boolean existsByTransactionId(String transactionId);
+
+    // Kiểm tra chống trùng theo cặp (payment_gateway, transaction_id)
+    boolean existsByPaymentGatewayAndTransactionId(String paymentGateway, String transactionId);
+
+    Optional<Payment> findFirstByPaymentGatewayAndTransactionIdOrderByCreatedAtDesc(
+            String paymentGateway, String transactionId);
 }

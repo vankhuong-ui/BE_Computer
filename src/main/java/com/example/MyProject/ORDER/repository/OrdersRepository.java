@@ -83,6 +83,27 @@ public interface OrdersRepository extends JpaRepository<Orders, Long> {
             @Param("accountId") Long accountId
     );
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT o
+        FROM Orders o
+        WHERE o.id = :orderId
+    """)
+    Optional<Orders> findByIdForUpdate(@Param("orderId") Long orderId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT o
+        FROM Orders o
+        JOIN o.useraddresses ua
+        WHERE o.id = :orderId
+          AND ua.account.id = :accountId
+    """)
+    Optional<Orders> findByIdAndAccountIdForUpdate(
+            @Param("orderId") Long orderId,
+            @Param("accountId") Long accountId
+    );
+
     @Query("""
         SELECT DISTINCT o
         FROM Orders o

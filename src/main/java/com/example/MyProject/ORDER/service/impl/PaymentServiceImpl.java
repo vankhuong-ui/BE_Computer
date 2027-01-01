@@ -20,6 +20,7 @@ import com.example.MyProject.common.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -161,22 +162,89 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     private PaymentResponse handleVerifiedVnPayParams(Map<String, String> params) {
+        return processVnPayParamsInternal(params);
+    }
+
+    private PaymentResponse processVnPayParamsInternal(Map<String, String> params) {
+        if (params == null || params.isEmpty()) {
+            throw new BusinessException("Thiếu thông tin xác thực giao dịch VNPay");
+        }
+
         verifySignature(params);
 
-        String responseCode = params.get("vnp_ResponseCode");
-        Long orderId = Long.parseLong(params.get("vnp_TxnRef"));
-        BigDecimal amount = new BigDecimal(params.get("vnp_Amount")).divide(new BigDecimal(100));
+        Long orderId;
+        BigDecimal amount;
+        try {
+            String rawTxnRef = params.get("vnp_TxnRef");
+            String rawAmount = params.get("vnp_Amount");
+            if (rawTxnRef == null || rawTxnRef.isBlank() || rawAmount == null || rawAmount.isBlank()) {
+                throw new IllegalArgumentException("Missing vnp_TxnRef or vnp_Amount");
+            }
+            orderId = Long.parseLong(rawTxnRef.trim());
+            amount = new BigDecimal(rawAmount.trim()).divide(new BigDecimal(100));
+            if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Non-positive vnp_Amount");
+            }
+        } catch (RuntimeException e) {
+            throw new BusinessException("Thông tin giao dịch VNPay không hợp lệ");
+        }
 
-        boolean isSuccess = "00".equals(responseCode);
-
-        Orders order = ordersRepository.findById(orderId)
+        Orders order = ordersRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new BusinessException("Đơn hàng không tồn tại: " + orderId));
 
-        if (order.getTotalAmount().compareTo(amount) != 0) {
+        if (order.getTotalAmount() == null || order.getTotalAmount().compareTo(amount) != 0) {
             throw new BusinessException("Số tiền thanh toán không khớp với đơn hàng");
         }
 
-        if (isSuccess && !"COMPLETED".equals(order.getStatus())) {
+        String rawTxNo = params.get("vnp_TransactionNo");
+        String txNo = rawTxNo != null ? rawTxNo.trim() : null;
+        if (isTrackableTransactionId(txNo)) {
+            Optional<Payment> existingPayment = paymentRepository
+                    .findFirstByPaymentGatewayAndTransactionIdOrderByCreatedAtDesc("VNPAY", txNo);
+            if (existingPayment.isPresent()) {
+                return paymentMapper.toResponse(existingPayment.get());
+            }
+        }
+
+        String currentStatus = order.getStatus() != null ? order.getStatus().toUpperCase(Locale.ROOT) : "";
+        String responseCode = params.get("vnp_ResponseCode");
+        String transactionStatus = params.get("vnp_TransactionStatus");
+        boolean isSuccess = "00".equals(responseCode) && "00".equals(transactionStatus);
+        if ("COMPLETED".equals(currentStatus)) {
+            if (isSuccess) {
+                Payment duplicatePayment = Payment.builder()
+                        .order(order)
+                        .transactionId(txNo)
+                        .paymentGateway("VNPAY")
+                        .amount(amount)
+                        .status("SUCCESS")
+                        .responseCode("DUPLICATE_PAYMENT")
+                        .createdAt(LocalDateTime.now())
+                        .build();
+                return paymentMapper.toResponse(savePaymentIdempotently(duplicatePayment));
+            }
+            return paymentRepository.findFirstByOrderIdOrderByCreatedAtDesc(order.getId())
+                    .map(paymentMapper::toResponse)
+                    .orElse(null);
+        }
+
+        boolean isOrderCancelled = "CANCELLED".equals(currentStatus);
+
+        if (isOrderCancelled) {
+            Payment cancelledPayment = Payment.builder()
+                    .order(order)
+                    .transactionId(txNo)
+                    .paymentGateway("VNPAY")
+                    .amount(amount)
+                    .status("FAILED")
+                    .responseCode("ORDER_CANCELLED")
+                    .createdAt(LocalDateTime.now())
+                    .build();
+            Payment saved = savePaymentIdempotently(cancelledPayment);
+            return paymentMapper.toResponse(saved);
+        }
+
+        if (isSuccess) {
             order.setStatus("COMPLETED");
             order.setPaidAt(LocalDateTime.now());
             ordersRepository.save(order);
@@ -184,17 +252,63 @@ public class PaymentServiceImpl implements PaymentService {
             dispatchPaymentSuccessNotifications(order, amount, "VNPay");
         }
 
+        String storedResponseCode = isSuccess
+                ? "00"
+                : resolveVnPayFailureCode(responseCode, transactionStatus);
+
         Payment payment = Payment.builder()
                 .order(order)
-                .transactionId(params.get("vnp_TransactionNo"))
+                .transactionId(txNo)
                 .paymentGateway("VNPAY")
                 .amount(amount)
                 .status(isSuccess ? "SUCCESS" : "FAILED")
-                .responseCode(responseCode)
+                .responseCode(storedResponseCode)
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        return paymentMapper.toResponse(paymentRepository.save(payment));
+        Payment savedPayment = savePaymentIdempotently(payment);
+        publishPaymentUpdatedSignal(order.getId(), savedPayment.getStatus());
+        return paymentMapper.toResponse(savedPayment);
+    }
+
+    private boolean isTrackableTransactionId(String txId) {
+        return txId != null && !txId.isBlank() && !"0".equals(txId.trim());
+    }
+
+    private String resolveVnPayFailureCode(String responseCode, String transactionStatus) {
+        if (responseCode != null && !responseCode.isBlank() && !"00".equals(responseCode)) {
+            return responseCode.trim();
+        }
+        if (transactionStatus != null && !transactionStatus.isBlank() && !"00".equals(transactionStatus)) {
+            return transactionStatus.trim();
+        }
+        return "FAILED";
+    }
+
+    private Payment savePaymentIdempotently(Payment payment) {
+        try {
+            return paymentRepository.save(payment);
+        } catch (DataIntegrityViolationException ex) {
+            String txId = payment.getTransactionId();
+            if (isTrackableTransactionId(txId)) {
+                return paymentRepository
+                        .findFirstByPaymentGatewayAndTransactionIdOrderByCreatedAtDesc(payment.getPaymentGateway(), txId)
+                        .orElseThrow(() -> ex);
+            }
+            throw ex;
+        }
+    }
+
+    private void publishPaymentUpdatedSignal(Long orderId, String status) {
+        try {
+            Object signalPayload = Map.of(
+                    "event", "PAYMENT_UPDATED",
+                    "orderId", orderId,
+                    "status", status
+            );
+            messagingTemplate.convertAndSend("/topic/payment/" + orderId, signalPayload);
+        } catch (Exception ignored) {
+        }
     }
 
     @Transactional(readOnly = true)
@@ -269,17 +383,7 @@ public class PaymentServiceImpl implements PaymentService {
 
         String txId = webhookRequest.id() != null
                 ? "SEPAY_" + webhookRequest.id()
-                : (webhookRequest.referenceCode() != null ? webhookRequest.referenceCode() : "SEPAY_" + System.currentTimeMillis());
-
-        if (paymentRepository.existsByTransactionId(txId)) {
-            Long existingOrderId = extractOrderIdFromContent(webhookRequest.code(), webhookRequest.content());
-            if (existingOrderId != null) {
-                return paymentRepository.findFirstByOrderIdOrderByCreatedAtDesc(existingOrderId)
-                        .map(paymentMapper::toResponse)
-                        .orElse(null);
-            }
-            return null;
-        }
+                : (webhookRequest.referenceCode() != null ? webhookRequest.referenceCode().trim() : "SEPAY_" + System.currentTimeMillis());
 
         Long orderId = extractOrderIdFromContent(webhookRequest.code(), webhookRequest.content());
         if (orderId == null) {
@@ -287,18 +391,27 @@ public class PaymentServiceImpl implements PaymentService {
             return null;
         }
 
-        Orders order = ordersRepository.findById(orderId).orElse(null);
+        Orders order = ordersRepository.findByIdForUpdate(orderId).orElse(null);
         if (order == null) {
             log.warn("SePay webhook order not found: orderId={}, txId={}", orderId, txId);
             return null;
         }
 
+        if (isTrackableTransactionId(txId)) {
+            Optional<Payment> existingPayment = paymentRepository
+                    .findFirstByPaymentGatewayAndTransactionIdOrderByCreatedAtDesc("SEPAY", txId);
+            if (existingPayment.isPresent()) {
+                return paymentMapper.toResponse(existingPayment.get());
+            }
+        }
+
         BigDecimal transferAmount = webhookRequest.transferAmount() != null ? webhookRequest.transferAmount() : BigDecimal.ZERO;
         boolean isOrderCancelled = "CANCELLED".equalsIgnoreCase(order.getStatus());
+        boolean isAlreadyCompleted = "COMPLETED".equalsIgnoreCase(order.getStatus());
         boolean isAmountEnough = transferAmount.compareTo(order.getTotalAmount()) >= 0;
         boolean canComplete = !isOrderCancelled && isAmountEnough;
 
-        if (canComplete && !"COMPLETED".equals(order.getStatus())) {
+        if (canComplete && !isAlreadyCompleted) {
             order.setStatus("COMPLETED");
             order.setPaidAt(LocalDateTime.now());
             ordersRepository.save(order);
@@ -320,18 +433,9 @@ public class PaymentServiceImpl implements PaymentService {
                 .createdAt(LocalDateTime.now())
                 .build();
 
-        Payment savedPayment = paymentRepository.save(payment);
+        Payment savedPayment = savePaymentIdempotently(payment);
         PaymentResponse response = paymentMapper.toResponse(savedPayment);
-
-        try {
-            Object signalPayload = Map.of(
-                    "event", "PAYMENT_UPDATED",
-                    "orderId", order.getId(),
-                    "status", savedPayment.getStatus()
-            );
-            messagingTemplate.convertAndSend("/topic/payment/" + order.getId(), signalPayload);
-        } catch (Exception ignored) {
-        }
+        publishPaymentUpdatedSignal(order.getId(), savedPayment.getStatus());
 
         return response;
     }
@@ -380,6 +484,9 @@ public class PaymentServiceImpl implements PaymentService {
         Map<String, String> fields = new HashMap<>(queryParams);
         String vnpSecureHash = fields.remove("vnp_SecureHash");
         fields.remove("vnp_SecureHashType");
+        if (vnpSecureHash == null || vnpSecureHash.isBlank()) {
+            throw new IllegalArgumentException("Invalid Checksum");
+        }
 
         List<String> fieldNames = new ArrayList<>(fields.keySet());
         Collections.sort(fieldNames);
