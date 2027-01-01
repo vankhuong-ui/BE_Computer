@@ -108,8 +108,8 @@ Mô tả tuần tự:
 1. Người dùng gửi `message`, `sessionId` tùy chọn và `productId` tùy chọn.
 2. Backend áp dụng giới hạn theo IP/session; giới hạn hiện mô tả trong tài liệu kỹ thuật là 60 yêu cầu/phút/IP và 15 yêu cầu/phút/session.
 3. Guardrail kiểm tra đầu vào; nội dung không hợp lệ/ngoài phạm vi được từ chối phù hợp.
-4. Hệ thống nhận diện nhu cầu, tìm dữ liệu sản phẩm thật và tạo dữ liệu ngữ cảnh; `productId` hỗ trợ câu hỏi nối tiếp về sản phẩm đang xem.
-5. Tạo câu trả lời cục bộ; nếu có cấu hình thì thử chuỗi model Groq và lọc đầu ra.
+4. Hệ thống nhận diện nhu cầu, tìm dữ liệu sản phẩm thật và tạo câu trả lời cục bộ; `productId` hỗ trợ câu hỏi nối tiếp về sản phẩm đang xem.
+5. Nếu thuộc local fast path (ý định đơn giản không ghép sản phẩm hoặc tồn kho/bảo hành của sản phẩm đang xem), trả lời cục bộ. Các truy vấn hiệu năng, khoảng giá, danh sách và cực trị giá không thuộc fast path; nếu có key thì gọi chuỗi Groq và lọc đầu ra.
 6. Nếu thiếu API key hoặc các model lỗi, sử dụng câu trả lời dự phòng cục bộ theo khả năng hiện thực.
 7. Trả kết quả; lịch sử hội thoại được giới hạn trong Redis (tối đa 6 lượt, TTL 20 phút theo tài liệu hiện có).
 
@@ -131,7 +131,8 @@ Thể hiện ít nhất các nhánh: khách chưa đăng nhập/đã đăng nh�
 1. Khách đã đăng nhập yêu cầu URL thanh toán.
 2. Backend tạo tham số giao dịch, thời hạn và chữ ký HMAC-SHA512.
 3. Khách thanh toán trên VNPay; frontend nhận redirect và gửi dữ liệu để backend xác minh.
-4. Backend kiểm tra chữ ký, số tiền và mã phản hồi; cập nhật đơn, lưu bản ghi thanh toán và trả kết quả.
+4. Backend kiểm tra chữ ký, số tiền và mã phản hồi; cập nhật đơn, lưu bản ghi thanh toán và trả kết quả. Phạm vi hiện tại chỉ có redirect + `/api/payment/verify`, không có VNPay IPN.
+5. Nếu cùng transaction VNPay đã lưu, trả bản ghi cũ. Nếu transaction thành công khác đến cho đơn `COMPLETED`, lưu payment `SUCCESS`/`DUPLICATE_PAYMENT` để đối soát, giữ nguyên đơn và `paidAt`, không gửi lại email/thông báo.
 
 Vẽ riêng luồng SePay và VNPay nếu gộp làm sơ đồ khó đọc. Phân biệt rõ redirect trình duyệt với xác minh phía backend; không xem redirect thành bằng chứng thanh toán đáng tin nếu chưa xác minh chữ ký.
 
@@ -164,7 +165,8 @@ Có thể ghép sơ đồ nếu vẫn dễ đọc; không chèn sơ đồ tổng
 - Repository hiện có 20 câu Dev và 60 câu Held-out Test trong `HK_COMPUTER_Chatbot_Eval_v1`; trình bày đúng cấu hình, snapshot catalog, model, thời điểm chạy và quy tắc chấm.
 - So sánh Local Rule-based, Pure LLM và Hybrid chỉ khi tái chạy hoặc xác nhận kết quả đầu ra tương ứng.
 - Báo cáo riêng độ đúng nghiêm ngặt, độ đúng dữ kiện, retrieval, an toàn, link hành động, fallback và độ trễ; giải thích mẫu số/cách tính.
-- Kết quả hiện có ghi Hybrid strict accuracy 63.3% (38/60), Local 91.7% (55/60), Pure LLM 15.0% (9/60). Không kết luận Hybrid tốt nhất về mọi chỉ số. Phần dữ kiện sản phẩm có khác biệt giữa chấm chuỗi nghiêm ngặt và chấm ý nghĩa; phải trình bày cách chuẩn hóa và kết quả tương ứng tách biệt.
+- Lần chạy mới nhất ngày 01/01/2027: Hybrid strict accuracy **61.7% (37/60)**, Local **91.7% (55/60)**, Pure LLM **15.0% (9/60)**. Phân tích bổ sung chỉ chuẩn hóa 7 ca định dạng giá cho Hybrid **44/60 (73.3%)**; ghi rõ đây không phải điểm tự động. Không kết luận Hybrid tốt nhất về mọi chỉ số.
+- Mô tả đúng hiện trạng local fast path chọn lọc; không gọi định tuyến hiện tại là local-first toàn diện. Nêu riêng 16 câu Hybrid không gọi Groq (6 fast path, 10 guardrail) và không so sánh latency nếu cách đo giữa hai phương pháp khác nhau.
 - Nêu lỗi còn lại như khác định dạng số, thiếu link, câu hỏi đồng nghĩa/chính tả; không che các trường hợp này.
 
 #### Kiểm thử thanh toán
@@ -176,12 +178,13 @@ Lập bảng ca kiểm thử và điền kết quả sau khi chạy. Tối thi�
 | PAY-01 | Tạo QR SePay cho đơn hợp lệ của khách | Trả thông tin QR/nội dung thanh toán hợp lệ |
 | PAY-02 | Webhook đúng API key, tiền vào đủ và mã đơn hợp lệ | Ghi nhận thanh toán và cập nhật trạng thái theo thiết kế |
 | PAY-03 | Webhook sai/thiếu API key | Từ chối xử lý |
-| PAY-04 | Gửi lại cùng mã giao dịch | Không ghi nhận/hoàn tất trùng |
+| PAY-04 | Gửi lại cùng mã giao dịch SePay/VNPay | Trả bản ghi cũ, không tạo bản ghi payment trùng |
 | PAY-05 | Giao dịch tiền ra hoặc không có mã đơn | Không hoàn tất đơn |
 | PAY-06 | Số tiền thiếu hoặc đơn đã hủy | Không đánh dấu đã thanh toán; ghi nhận nhánh lỗi phù hợp |
 | PAY-07 | VNPay chữ ký sai hoặc số tiền không khớp | Xác minh thất bại, không hoàn tất đơn |
 | PAY-08 | Thanh toán VNPay hợp lệ | Ghi nhận giao dịch và trả kết quả thành công |
 | PAY-09 | Khách truy cập đơn không thuộc tài khoản | Không cho đọc/tạo thanh toán trái quyền |
+| PAY-10 | VNPay thành công với transaction khác trên đơn đã `COMPLETED` | Lưu payment `SUCCESS`/`DUPLICATE_PAYMENT`; không đổi trạng thái/`paidAt`, không gửi lại email/thông báo |
 
 Ghi rõ môi trường là sandbox/test hay production; không dùng giao dịch thật nếu không được phép. Không điền “Đạt” trước khi kiểm thử thực tế.
 
@@ -191,13 +194,13 @@ Ghi rõ môi trường là sandbox/test hay production; không dùng giao dịch
 
 - [Tổng quan tài liệu kỹ thuật](./README.md)
 - [Kiến trúc hệ thống](./01-kien-truc-he-thong.md)
-- [Cơ sở dữ liệu và Flyway](./02-co-so-du-lieu.md)
+- [Cơ sở dữ liệu và Flyway V1–V25](./02-co-so-du-lieu.md)
 - [Luồng thanh toán SePay/VNPay](./flows/03-luong-thanh-toan-sepay-vnpay.md)
 - [Luồng chatbot AI Hybrid](./flows/04-luong-ai-chatbot-hybrid.md)
 - [Kết quả thực nghiệm chatbot](./ai-eval/ket-qua-thuc-nghiem.md)
 - [Bộ câu hỏi đánh giá chatbot](./ai-eval/danh-sach-cau-hoi-test.md)
-- [Báo cáo benchmark đầy đủ](./ai-eval/benchmark_results_test60.csv)
-- [Tóm tắt benchmark máy đọc](./ai-eval/benchmark_summary.json)
+- [CSV benchmark mới nhất](./ai-eval/benchmark_results_test60_20270101_143454.csv)
+- [JSON benchmark mới nhất](./ai-eval/benchmark_summary_20270101_143454.json)
 
 Quy tắc đối chiếu: tài liệu Markdown hỗ trợ định hướng; khi có khác biệt, kiểm tra implementation, migration và kết quả kiểm thử mới nhất. Không ghi API key hoặc dữ liệu nhạy cảm trong báo cáo.
 
@@ -220,6 +223,7 @@ Quy tắc đối chiếu: tài liệu Markdown hỗ trợ định hướng; khi 
 - [ ] Chương 4 tập trung chatbot và thanh toán; không sa vào các nghiệp vụ phụ.
 - [ ] Luồng chatbot nói đúng rằng cả khách chưa đăng nhập và đã đăng nhập đều dùng endpoint public; không khẳng định có cá nhân hóa theo tài khoản.
 - [ ] Luồng thanh toán mô tả đúng xác thực, webhook/chữ ký, chống trùng và cập nhật trạng thái.
+- [ ] VNPay mô tả redirect + `/verify`, không ghi IPN; có nhánh cùng transaction và transaction thành công khác trên đơn đã `COMPLETED`.
 - [ ] ERD chỉ thể hiện bảng có thật; không nhầm lịch sử Redis thành bảng PostgreSQL.
 - [ ] Tất cả số liệu kiểm thử có dữ liệu, cách chấm, môi trường và ngày chạy.
 - [ ] Kết quả AI nêu rõ giới hạn và không khẳng định Hybrid thắng trên mọi thước đo.

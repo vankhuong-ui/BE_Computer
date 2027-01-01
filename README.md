@@ -15,7 +15,7 @@ flowchart LR
     API --> PRODUCT["PRODUCT<br/>Catalog, Inventory, Excel, Cache"]
     API --> ORDER["ORDER<br/>Cart, Checkout, VNPay, SePay"]
     API --> REVIEW["REVIEW<br/>Chatbot AI, Reviews, Warranty, Repair"]
-    AUTH & PRODUCT & ORDER & REVIEW --> DB[("PostgreSQL / Neon<br/>Flyway V1–V24")]
+    AUTH & PRODUCT & ORDER & REVIEW --> DB[("PostgreSQL / Neon<br/>Flyway V1–V25")]
     AUTH & REVIEW --> REDIS[("Redis / Upstash<br/>+ RAM Circuit Fallback")]
     REVIEW --> GROQ["Groq AI<br/>3-Model Fallback Chain"]
     ORDER --> PAY["SePay VietQR / VNPay<br/>+ Brevo Email"]
@@ -25,14 +25,14 @@ flowchart LR
 
 - **Kiến trúc Modular Monolith sạch:** 4 phân hệ (`AUTH`, `PRODUCT`, `ORDER`, `REVIEW`) giao tiếp qua Service contract, được kiểm chứng tự động bởi `ModuleBoundaryArchitectureTest`.
 - **Xác thực & phân tách cổng:** Access Token JWT + Refresh Token trong cookie `HttpOnly`/`Secure`/`SameSite`, tách biệt hoàn toàn cổng đăng nhập Admin và Khách hàng (chặn Admin đăng nhập qua Google OAuth2 khách hàng), khóa `HttpMethod` ở tầng `SecurityConfig`.
-- **Thanh toán thực tế & chống giả mạo:** Tích hợp **SePay VietQR Webhook** (so sánh API key bằng `MessageDigest.isEqual`, chống trùng `transactionId`) và **VNPay** (`HMAC-SHA512`), gửi email xác nhận đơn hàng tự động qua Brevo và kích hoạt bảo hành điện tử.
-- **Chatbot AI Hybrid:** Kết hợp dữ liệu sản phẩm/cấu hình thật từ DB với chuỗi 3 model Groq (`qwen/qwen3.8-27b` → `openai/gpt-oss-20b` → `qwen/qwen3-32b`), nhớ ngữ cảnh 6 lượt hội thoại (Redis + fallback RAM), ước tính hiệu năng/FPS theo linh kiện thực và guardrail chống nhắc đối thủ/lộ tồn kho.
+- **Thanh toán & chống giả mạo:** Tích hợp **SePay VietQR Webhook** (so sánh API key bằng `MessageDigest.isEqual`, chống trùng `transactionId`) và **VNPay redirect + `/api/payment/verify`** (`HMAC-SHA512`; chưa triển khai IPN). Với đơn đã thanh toán, cùng transaction trả bản ghi cũ; transaction VNPay thành công khác được lưu `SUCCESS`/`DUPLICATE_PAYMENT` để đối soát, không gửi lại email/thông báo.
+- **Chatbot AI Hybrid:** Endpoint public cho khách đăng nhập hoặc chưa đăng nhập; kết hợp local fast path chọn lọc, dữ liệu sản phẩm/cấu hình thật từ DB, chuỗi model Groq (`qwen/qwen3.8-27b` → `openai/gpt-oss-20b` → `qwen/qwen3-32b`), lịch sử 6 lượt theo `sessionId` trong Redis + fallback RAM, ước tính hiệu năng/FPS theo linh kiện thực và guardrail chống nhắc đối thủ/lộ tồn kho.
 - **Chống spam & ổn định trên Free Tier:** Rate limit theo IP/session cho Chatbot, OTP, đăng nhập và đặt lịch sửa chữa (`POST /api/repairs`), có circuit-breaker fallback RAM khi Redis tạm gián đoạn.
 
 ## Tài liệu
 
 - [Kiến trúc hệ thống](./doc/01-kien-truc-he-thong.md)
-- [Cơ sở dữ liệu và Flyway V1–V24](./doc/02-co-so-du-lieu.md)
+- [Cơ sở dữ liệu và Flyway V1–V25](./doc/02-co-so-du-lieu.md)
 - [Xác thực tài khoản & Bảo mật JWT](./doc/flows/01-luong-xac-thuc-tai-khoan.md)
 - [Giỏ hàng và đặt hàng một showroom](./doc/flows/02-luong-gio-hang-dat-hang-kho-mot-showroom.md)
 - [Thanh toán SePay/VNPay](./doc/flows/03-luong-thanh-toan-sepay-vnpay.md)
@@ -51,7 +51,7 @@ flowchart LR
    .\gradlew.bat bootRun
    ```
 
-Chạy toàn bộ unit, contract & architecture tests (96 tests):
+Chạy toàn bộ unit, contract & architecture tests:
 
 ```powershell
 .\gradlew.bat test --no-daemon
